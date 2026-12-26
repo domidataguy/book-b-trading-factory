@@ -1,6 +1,6 @@
 [
   {
-    "updatedAt": "2026-12-26T07:43:30.265Z",
+    "updatedAt": "2026-12-26T08:33:43.155Z",
     "createdAt": "2026-12-24T05:42:48.412Z",
     "id": "AowKBNhoREVQWSjE",
     "name": "Book B Gate 2 — Post-Close Scan & Tiered Risk Cards",
@@ -262,7 +262,7 @@
           440
         ],
         "parameters": {
-          "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst reg = scan.regime || {};\nconst ps = scan.portfolio_state || {};\nconst leaders = scan.top12_leaders || [];\nconst blocked = scan.blocked_candidates || [];\nconst openPos = scan.open_positions || [];\n\nconst pbWatch = leaders.filter(l => l.pb_signal_as_of).map(l => l.ticker);\nconst top5 = leaders.slice(0, 5).map(l => \"#\" + l.rank + \" \" + l.ticker + \" ($\" + Number(l.close_as_of).toFixed(2) + \")\").join(\", \");\n\nconst volAlerts = [];\nfor (const p of openPos) {\n  const atr = Number(p.atr14 || 0);\n  const move = Math.abs(Number(p.day_move || 0));\n  if (atr > 0 && move >= 1.8 * atr) {\n    const icon = move >= 2.5 * atr ? \"🔴\" : \"🟡\";\n    volAlerts.push(icon + \" \" + p.ticker + \" 單日波幅 \" + (move / atr).toFixed(2) + \"x ATR(14)\");\n  }\n}\n\nconst lines = [\n  \"📊 Book B Gate 2 收市脈搏 (\" + ctx.as_of + \" US Close)\",\n  \"• 大市 Regime：\" + (reg.regime_green ? \"🟢 GREEN\" : \"🔴 RED\") + \" (QQQ $\" + Number(reg.qqq_close || 0).toFixed(2) + \" vs 99% SMA50 $\" + Number(reg.qqq_threshold_99pct || 0).toFixed(2) + \")\",\n  \"• 帳戶 NLV：$\" + Number(ps.nlv_close || 0).toFixed(2) + \" | 現金 $\" + Number(ps.settled_cash_usd || 0).toFixed(2) + \" | SGOV \" + (ps.sgov_qty_held || 0) + \" 股 ($\" + Number(ps.sgov_market_value || 0).toFixed(2) + \")\",\n  \"• 持倉槽位：\" + (ps.untrimmed_open_count || 0) + \"/6 (Graph V1.2 Base 4 + Orthogonal 2)\",\n  \"• Top-12 領袖（Rebal \" + (scan.top12_rebalance_date || \"\") + \"）：\" + top5,\n  \"• Pullback 觀察：\" + (pbWatch.length ? pbWatch.join(\", \") : \"無符合回調訊號\"),\n  \"• Rule A/B 攔截：\" + (blocked.length ? blocked.map(b => b.ticker + \"(\" + b.reason_code + \")\").join(\", \") : \"無\"),\n  \"• 持倉波幅警示（>=1.8x ATR14）：\" + (volAlerts.length ? volAlerts.join(\"；\") : \"無\"),\n  \"• 今日新訊號：0（已同步 account_state 與 candidate_pool，冇落單）\"\n];\n\nconst logBody = {\n  values: [[\n    ctx.hkt_now,\n    ctx.trigger_source,\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Synced account_state & candidate_pool for \" + ctx.as_of + \"; 0 staged signals; sent EOD pulse\",\n    \"收市掃描完成（\" + ctx.as_of + \"），大市 \" + (reg.regime_green ? \"GREEN\" : \"RED\") + \"，NLV $\" + Number(ps.nlv_close || 0).toFixed(2) + \"，今日冇新訊號，冇落單。\",\n    \"NONE\",\n    \"account_state, candidate_pool, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{ json: { tg_text: lines.join(\"\\n\"), log_body: logBody } }];"
+          "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst reg = scan.regime || {};\nconst ps = scan.portfolio_state || {};\nconst leaders = scan.top12_leaders || [];\nconst blocked = scan.blocked_candidates || [];\nconst openPos = scan.open_positions || [];\nconst staged = scan.staged_signals || [];\nconst targetDate = ctx.target_us_open_date || ctx.valid_for_date || \"\";\n\nconst pbWatch = leaders.filter(l => l.pb_signal_as_of).map(l => l.ticker);\nconst top5 = leaders.slice(0, 5).map(l => \"#\" + l.rank + \" \" + l.ticker + \" ($\" + Number(l.close_as_of).toFixed(2) + \")\").join(\", \");\n\nconst volAlerts = [];\nfor (const p of openPos) {\n  const atr = Number(p.atr14 || 0);\n  const move = Math.abs(Number(p.day_move || 0));\n  if (atr > 0 && move >= 1.8 * atr) {\n    const icon = move >= 2.5 * atr ? \"🔴\" : \"🟡\";\n    volAlerts.push(icon + \" \" + p.ticker + \" 單日波幅 \" + (move / atr).toFixed(2) + \"x ATR(14)\");\n  }\n}\n\nconst signalLine = staged.length > 0\n  ? \"• 今日新訊號：\" + staged.length + \" 隻已排隊（\" + staged.map(s => s.ticker).join(\", \") + \"）— 將於 \" + targetDate + \" 12:30–14:00 HKT 推送午間互動決策卡\"\n  : \"• 今日新訊號：0（已同步 account_state 與 candidate_pool，冇落單）\";\n\nconst lines = [\n  \"📊 Book B Gate 2 收市脈搏 (\" + ctx.as_of + \" US Close)\",\n  \"• 大市 Regime：\" + (reg.regime_green ? \"🟢 GREEN\" : \"🔴 RED\") + \" (QQQ $\" + Number(reg.qqq_close || 0).toFixed(2) + \" vs 99% SMA50 $\" + Number(reg.qqq_threshold_99pct || 0).toFixed(2) + \")\",\n  \"• 帳戶 NLV：$\" + Number(ps.nlv_close || 0).toFixed(2) + \" | 現金 $\" + Number(ps.settled_cash_usd || 0).toFixed(2) + \" | SGOV \" + (ps.sgov_qty_held || 0) + \" 股 ($\" + Number(ps.sgov_market_value || 0).toFixed(2) + \")\",\n  \"• 持倉槽位：\" + (ps.untrimmed_open_count || 0) + \"/6 (Graph V1.2 Base 4 + Orthogonal 2)\",\n  \"• Top-12 領袖（Rebal \" + (scan.top12_rebalance_date || \"\") + \"）：\" + top5,\n  \"• Pullback 觀察：\" + (pbWatch.length ? pbWatch.join(\", \") : \"無符合回調訊號\"),\n  \"• Rule A/B 攔截：\" + (blocked.length ? blocked.map(b => b.ticker + \"(\" + b.reason_code + \")\").join(\", \") : \"無\"),\n  \"• 持倉波幅警示（>=1.8x ATR14）：\" + (volAlerts.length ? volAlerts.join(\"；\") : \"無\"),\n  signalLine\n];\n\nconst logBody = {\n  values: [[\n    ctx.hkt_now,\n    ctx.trigger_source,\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Synced account_state & candidate_pool for \" + ctx.as_of + \"; \" + staged.length + \" staged signal(s) queued for \" + targetDate + \" 12:30 HKT; sent EOD pulse\",\n    \"收市掃描完成（\" + ctx.as_of + \"），大市 \" + (reg.regime_green ? \"GREEN\" : \"RED\") + \"，NLV $\" + Number(ps.nlv_close || 0).toFixed(2) + \"，\" + (staged.length > 0 ? staged.length + \" 隻新訊號已排隊待 12:30 HKT 午間決策。\" : \"今日冇新訊號，冇落單。\"),\n    \"NONE\",\n    \"account_state, candidate_pool, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{ json: { tg_text: lines.join(\"\\n\"), log_body: logBody } }];"
         }
       },
       {
@@ -324,7 +324,7 @@
           160
         ],
         "parameters": {
-          "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst signals = scan.staged_signals || [];\nconst dateCompact = String(ctx.as_of || \"\").replace(/-/g, \"\");\n\nreturn signals.map((sig, idx) => {\n  const seq = String(idx + 1).padStart(2, \"0\");\n  const signalId = dateCompact + \"-B-\" + seq;\n  const side = String(sig.action || \"BUY\").toUpperCase();\n  const refClose = Number(sig.ref_close || 0);\n  const limitPrice = side === \"BUY\"\n    ? Math.round(refClose * 1.005 * 100) / 100\n    : Math.round(refClose * 0.995 * 100) / 100;\n  const nbCtx = sig.neighbor_context_1hop || {};\n  const commNeighbors = Array.isArray(nbCtx.commercial_neighbors)\n    ? nbCtx.commercial_neighbors.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || x.peer || JSON.stringify(x)))\n    : (Array.isArray(nbCtx) ? nbCtx.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || \"\")) : []);\n  const tickersForEarnings = [sig.ticker, ...commNeighbors].filter(Boolean).join(\" \");\n  return {\n    json: {\n      signal_id: signalId,\n      as_of: ctx.as_of,\n      valid_for_date: ctx.valid_for_date,\n      hkt_now: ctx.hkt_now,\n      trigger_source: ctx.trigger_source,\n      ticker: String(sig.ticker),\n      side,\n      qty: Number(sig.qty),\n      ref_close: refClose,\n      limit_price: limitPrice,\n      stop_ref: sig.stop_px !== undefined && sig.stop_px !== null ? Number(sig.stop_px) : \"\",\n      atr14: Number(sig.atr14 || 0),\n      day_move: Number(sig.day_move || 0),\n      slot_tier: String(sig.slot_tier || \"BASE_1_4\"),\n      min_hops: sig.min_hops_to_holdings === null || sig.min_hops_to_holdings === undefined ? \"INF\" : String(sig.min_hops_to_holdings),\n      graph_reason_code: String(sig.reason_code || \"RULE_A_PASS\"),\n      commercial_neighbors: commNeighbors,\n      tavily_earnings_query: tickersForEarnings + \" upcoming earnings date next 5 trading days\",\n      tavily_news_query: sig.ticker + \" stock guidance cut regulatory probe halt news last 72 hours\"\n    }\n  };\n});"
+          "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst signals = scan.staged_signals || [];\nconst leaders = scan.top12_leaders || [];\nconst compByTicker = {};\nfor (const l of leaders) {\n  if (l && l.ticker) {\n    compByTicker[String(l.ticker).toUpperCase()] = l.comp_score ?? l.composite_score ?? \"\";\n  }\n}\nconst dateCompact = String(ctx.as_of || \"\").replace(/-/g, \"\");\nconst targetUsOpenDate = ctx.target_us_open_date || ctx.valid_for_date;\n\nreturn signals.map((sig, idx) => {\n  const seq = String(idx + 1).padStart(2, \"0\");\n  const signalId = dateCompact + \"-B-\" + seq;\n  const side = String(sig.action || \"BUY\").toUpperCase();\n  const refClose = Number(sig.ref_close || 0);\n  const limitPrice = side === \"BUY\"\n    ? Math.round(refClose * 1.005 * 100) / 100\n    : Math.round(refClose * 0.995 * 100) / 100;\n  const ticker = String(sig.ticker);\n  const compScore = sig.comp_score ?? sig.composite_score ?? compByTicker[ticker.toUpperCase()] ?? \"\";\n  const nbCtx = sig.neighbor_context_1hop || {};\n  const commNeighbors = Array.isArray(nbCtx.commercial_neighbors)\n    ? nbCtx.commercial_neighbors.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || x.peer || JSON.stringify(x)))\n    : (Array.isArray(nbCtx) ? nbCtx.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || \"\")) : []);\n  const tickersForEarnings = [ticker, ...commNeighbors].filter(Boolean).join(\" \");\n  return {\n    json: {\n      signal_id: signalId,\n      as_of: ctx.as_of,\n      valid_for_date: targetUsOpenDate,\n      target_us_open_date: targetUsOpenDate,\n      hkt_now: ctx.hkt_now,\n      trigger_source: ctx.trigger_source,\n      ticker,\n      side,\n      qty: Number(sig.qty),\n      ref_close: refClose,\n      limit_price: limitPrice,\n      comp_score: compScore,\n      stop_ref: sig.stop_px !== undefined && sig.stop_px !== null ? Number(sig.stop_px) : \"\",\n      atr14: Number(sig.atr14 || 0),\n      day_move: Number(sig.day_move || 0),\n      slot_tier: String(sig.slot_tier || \"BASE_1_4\"),\n      min_hops: sig.min_hops_to_holdings === null || sig.min_hops_to_holdings === undefined ? \"INF\" : String(sig.min_hops_to_holdings),\n      graph_reason_code: String(sig.reason_code || \"RULE_A_PASS\"),\n      commercial_neighbors: commNeighbors,\n      tavily_earnings_query: tickersForEarnings + \" upcoming earnings date next 5 trading days\",\n      tavily_news_query: ticker + \" stock guidance cut regulatory probe halt news last 72 hours\"\n    }\n  };\n});"
         }
       },
       {
@@ -437,7 +437,7 @@
           160
         ],
         "parameters": {
-          "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst llmResp = $input.item.json || {};\nlet parsed = { risk_badge: \"YELLOW\", earnings_within_5d: false, note_zh_hk: \"未能完成自動新聞分類，請人手覆核業績日期同 72 小時新聞。\" };\ntry {\n  const raw = (llmResp.message && llmResp.message.content) || llmResp.response || \"\";\n  if (raw) {\n    const obj = JSON.parse(raw);\n    parsed = {\n      risk_badge: String(obj.risk_badge || \"YELLOW\").toUpperCase(),\n      earnings_within_5d: Boolean(obj.earnings_within_5d),\n      note_zh_hk: String(obj.note_zh_hk || parsed.note_zh_hk).trim()\n    };\n  }\n} catch (e) {}\n\n// Deterministic floor (LLM can never downgrade risk or alter qty/limit_price/stop_ref/slot_tier/min_hops)\nlet badge = parsed.risk_badge;\nif (![\"RED\", \"YELLOW\", \"GREEN\"].includes(badge)) badge = \"YELLOW\";\n\nif (parsed.earnings_within_5d) {\n  badge = \"RED\";\n} else if (badge === \"GREEN\") {\n  const bigMove = sig.atr14 > 0 && Math.abs(sig.day_move || 0) >= 1.5 * sig.atr14;\n  if (sig.slot_tier === \"ORTHOGONAL_5_6\" || bigMove) {\n    badge = \"YELLOW\";\n  }\n}\n\nconst bannerMap = {\n  RED: \"🔴 [裂口高危預警：建議拒絕]\",\n  YELLOW: \"🟡 [留意鏈上動態：審慎覆核]\",\n  GREEN: \"🟢 [標準合規訊號：正常執行]\"\n};\nconst banner = bannerMap[badge];\nconst reasonZhHk = banner + \" \" + parsed.note_zh_hk;\n\nconst neighborsStr = (sig.commercial_neighbors && sig.commercial_neighbors.length)\n  ? sig.commercial_neighbors.join(\", \")\n  : \"無 (N/A)\";\n\nconst tgText = [\n  banner,\n  \"Signal ID: \" + sig.signal_id,\n  \"股票: \" + sig.ticker + \" | 方向: \" + sig.side + \" | 數量: \" + sig.qty + \" 股\",\n  \"DAY LIMIT: $\" + Number(sig.limit_price).toFixed(2) + \" (ref $\" + Number(sig.ref_close).toFixed(2) + \") | 止蝕參考: $\" + (sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"N/A\"),\n  \"Slot Tier: \" + sig.slot_tier + \" | min_hops: \" + sig.min_hops + \" | Code: \" + sig.graph_reason_code,\n  \"1-hop 商業鄰居已查: \" + neighborsStr,\n  \"有效交易日: \" + sig.valid_for_date,\n  \"風險備註: \" + parsed.note_zh_hk\n].join(\"\\n\");\n\n// daily_orders!A:Q (17 columns)\nconst orderRow = [\n  sig.signal_id,\n  sig.hkt_now.slice(0, 16),\n  sig.valid_for_date,\n  \"B\",\n  \"SAT_70\",\n  sig.ticker,\n  sig.side,\n  String(sig.qty),\n  \"LIMIT\",\n  Number(sig.limit_price).toFixed(2),\n  sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"\",\n  reasonZhHk,\n  \"PENDING_APPROVAL\",\n  \"\",\n  sig.slot_tier,\n  sig.min_hops,\n  sig.graph_reason_code\n];\n\nconst logRow = [\n  sig.hkt_now,\n  sig.trigger_source,\n  \"GATE2_STAGE_SIGNAL\",\n  sig.signal_id,\n  \"Staged \" + sig.ticker + \" \" + sig.side + \" \" + sig.qty + \" @ $\" + Number(sig.limit_price).toFixed(2) + \" [\" + badge + \"]\",\n  banner + \" 已推送 \" + sig.ticker + \" 審批卡至 Telegram，等待 Dominic 撳掣。\",\n  \"NONE\",\n  \"account_state, candidate_pool, daily_orders, grok_activity_log\",\n  \"TRUE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    signal_id: sig.signal_id,\n    badge,\n    banner,\n    tg_text: tgText,\n    order_append_body: { values: [orderRow] },\n    log_append_body: { values: [logRow] }\n  }\n}];"
+          "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst llmResp = $input.item.json || {};\nlet parsed = { risk_badge: \"YELLOW\", earnings_within_5d: false, note_zh_hk: \"未能完成自動新聞分類，請人手覆核業績日期同 72 小時新聞。\" };\ntry {\n  const raw = (llmResp.message && llmResp.message.content) || llmResp.response || \"\";\n  if (raw) {\n    const obj = JSON.parse(raw);\n    parsed = {\n      risk_badge: String(obj.risk_badge || \"YELLOW\").toUpperCase(),\n      earnings_within_5d: Boolean(obj.earnings_within_5d),\n      note_zh_hk: String(obj.note_zh_hk || parsed.note_zh_hk).trim()\n    };\n  }\n} catch (e) {}\n\n// Deterministic floor (LLM can never downgrade risk or alter qty/limit_price/stop_ref/slot_tier/min_hops)\nlet badge = parsed.risk_badge;\nif (![\"RED\", \"YELLOW\", \"GREEN\"].includes(badge)) badge = \"YELLOW\";\n\nif (parsed.earnings_within_5d) {\n  badge = \"RED\";\n} else if (badge === \"GREEN\") {\n  const bigMove = sig.atr14 > 0 && Math.abs(sig.day_move || 0) >= 1.5 * sig.atr14;\n  if (sig.slot_tier === \"ORTHOGONAL_5_6\" || bigMove) {\n    badge = \"YELLOW\";\n  }\n}\n\nconst bannerMap = {\n  RED: \"🔴 [裂口高危預警：建議拒絕]\",\n  YELLOW: \"🟡 [留意鏈上動態：審慎覆核]\",\n  GREEN: \"🟢 [標準合規訊號：正常執行]\"\n};\nconst banner = bannerMap[badge];\nconst reasonZhHk = banner + \" \" + parsed.note_zh_hk;\nconst targetUsOpenDate = sig.target_us_open_date || sig.valid_for_date;\n\n// daily_orders!A:Y (25 columns: A:Q preserved + R:Y additive)\nconst orderRow = [\n  sig.signal_id,                                                                 // A: signal_id\n  sig.hkt_now.slice(0, 16),                                                      // B: created_at_hkt\n  targetUsOpenDate,                                                              // C: valid_for_date\n  \"B\",                                                                           // D: book\n  \"SAT_70\",                                                                      // E: leg_type\n  sig.ticker,                                                                    // F: ticker\n  sig.side,                                                                      // G: side\n  String(sig.qty),                                                               // H: qty\n  \"LIMIT\",                                                                       // I: order_type\n  Number(sig.limit_price).toFixed(2),                                            // J: limit_price\n  sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"\",                    // K: stop_ref\n  reasonZhHk,                                                                    // L: reason_zh_hk\n  \"PENDING_APPROVAL\",                                                            // M: status\n  \"\",                                                                            // N: exec_note\n  sig.slot_tier,                                                                 // O: slot_tier\n  sig.min_hops,                                                                  // P: min_hops\n  sig.graph_reason_code,                                                         // Q: graph_reason_code\n  targetUsOpenDate,                                                              // R: target_us_open_date\n  \"PENDING\",                                                                     // S: decision_actor\n  badge,                                                                         // T: risk_tier\n  Number(sig.ref_close).toFixed(2),                                              // U: ref_close (true ref_close)\n  sig.comp_score !== \"\" && sig.comp_score !== null && sig.comp_score !== undefined ? String(sig.comp_score) : \"\", // V: comp_score\n  \"\",                                                                            // W: telegram_message_id (filled at 12:30 HKT)\n  \"\",                                                                            // X: auto_reason_code\n  \"\"                                                                             // Y: ev_score\n];\n\nconst logRow = [\n  sig.hkt_now,\n  sig.trigger_source,\n  \"GATE2_STAGE_SIGNAL\",\n  sig.signal_id,\n  \"Staged \" + sig.ticker + \" \" + sig.side + \" \" + sig.qty + \" @ ref $\" + Number(sig.ref_close).toFixed(2) + \" [\" + badge + \"] for \" + targetUsOpenDate + \" 12:30 HKT lunch window\",\n  banner + \" 已將 \" + sig.ticker + \" 排隊至 daily_orders（target_us_open_date=\" + targetUsOpenDate + \"），將於 12:30–14:00 HKT 推送午間決策卡。\",\n  \"NONE\",\n  \"account_state, candidate_pool, daily_orders, grok_activity_log\",\n  \"FALSE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    signal_id: sig.signal_id,\n    badge,\n    banner,\n    target_us_open_date: targetUsOpenDate,\n    order_append_body: { values: [orderRow] },\n    log_append_body: { values: [logRow] }\n  }\n}];"
         }
       },
       {
@@ -451,7 +451,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Y:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -465,50 +465,6 @@
           "googleSheetsOAuth2Api": {
             "id": "REPLACE_CREDENTIAL_ID",
             "name": "googleSheetsOAuth2Api"
-          }
-        }
-      },
-      {
-        "id": "w1-send-card",
-        "name": "Send Risk Card Telegram",
-        "type": "n8n-nodes-base.telegram",
-        "typeVersion": 1.2,
-        "position": [
-          3660,
-          160
-        ],
-        "parameters": {
-          "chatId": "YOUR_TELEGRAM_CHAT_ID",
-          "text": "={{ $('Apply Deterministic Badge Floor & Format Card').item.json.tg_text }}",
-          "replyMarkup": "inlineKeyboard",
-          "inlineKeyboard": {
-            "rows": [
-              {
-                "row": {
-                  "buttons": [
-                    {
-                      "text": "✅ 批准落單",
-                      "additionalFields": {
-                        "callback_data": "={{ 'g2_ap:' + $('Apply Deterministic Badge Floor & Format Card').item.json.signal_id }}"
-                      }
-                    },
-                    {
-                      "text": "❌ 拒絕",
-                      "additionalFields": {
-                        "callback_data": "={{ 'g2_rj:' + $('Apply Deterministic Badge Floor & Format Card').item.json.signal_id }}"
-                      }
-                    }
-                  ]
-                }
-              }
-            ]
-          },
-          "additionalFields": {}
-        },
-        "credentials": {
-          "telegramApi": {
-            "id": "REPLACE_CREDENTIAL_ID",
-            "name": "telegramApi"
           }
         }
       },
@@ -828,6 +784,11 @@
               "index": 0
             },
             {
+              "node": "Format EOD Pulse Card",
+              "type": "main",
+              "index": 0
+            },
+            {
               "node": "Gate 3: Read Sheet State",
               "type": "main",
               "index": 0
@@ -844,13 +805,7 @@
               "index": 0
             }
           ],
-          [
-            {
-              "node": "Format EOD Pulse Card",
-              "type": "main",
-              "index": 0
-            }
-          ]
+          []
         ]
       },
       "Format EOD Pulse Card": {
@@ -942,17 +897,6 @@
         ]
       },
       "Append to daily_orders": {
-        "main": [
-          [
-            {
-              "node": "Send Risk Card Telegram",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
-      "Send Risk Card Telegram": {
         "main": [
           [
             {
@@ -1078,8 +1022,8 @@
     "meta": null,
     "nodeGroups": [],
     "pinData": null,
-    "activeVersionId": "39b40fb8-97e0-485c-b1f6-c11697bea7d0",
-    "versionCounter": 3,
+    "activeVersionId": "c13b7a32-f32c-44ec-b59b-51e6a5a1f173",
+    "versionCounter": 4,
     "triggerCount": 2,
     "sourceWorkflowId": null,
     "tags": [],
@@ -1109,7 +1053,7 @@
     }
   },
   {
-    "updatedAt": "2026-12-24T05:42:49.068Z",
+    "updatedAt": "2026-12-26T08:33:43.668Z",
     "createdAt": "2026-12-24T05:42:49.068Z",
     "id": "USnhZdRmzMrPJ9lq",
     "name": "Book B Gate 2 — Telegram Approval Gate & T+1 Drift Audit",
@@ -1173,7 +1117,7 @@
         ],
         "parameters": {
           "method": "GET",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Y",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "options": {
@@ -1299,13 +1243,13 @@
           -180
         ],
         "parameters": {
-          "method": "PUT",
-          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+          "method": "POST",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchUpdate",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ values: [['REJECTED', 'REJECTED by Dominic via Telegram @ ' + $json.hkt_now]] }) }}",
+          "jsonBody": "={{ JSON.stringify({ valueInputOption: \"USER_ENTERED\", data: [ { range: \"daily_orders!M\" + $json.row_num + \":N\" + $json.row_num, values: [[\"REJECTED\", \"REJECTED by Dominic via Telegram @ \" + $json.hkt_now]] }, { range: \"daily_orders!S\" + $json.row_num + \":S\" + $json.row_num, values: [[\"HUMAN_LUNCH_WINDOW\"]] } ] }) }}",
           "options": {
             "timeout": 30000
           }
@@ -1382,13 +1326,13 @@
           0
         ],
         "parameters": {
-          "method": "PUT",
-          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+          "method": "POST",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchUpdate",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ values: [['DRY_RUN_APPROVED', 'DRY_RUN_APPROVED (ZERO broker call) @ ' + $json.hkt_now]] }) }}",
+          "jsonBody": "={{ JSON.stringify({ valueInputOption: \"USER_ENTERED\", data: [ { range: \"daily_orders!M\" + $json.row_num + \":N\" + $json.row_num, values: [[\"DRY_RUN_APPROVED\", \"DRY_RUN_APPROVED (ZERO broker call) @ \" + $json.hkt_now]] }, { range: \"daily_orders!S\" + $json.row_num + \":S\" + $json.row_num, values: [[\"HUMAN_LUNCH_WINDOW\"]] } ] }) }}",
           "options": {
             "timeout": 30000
           }
@@ -1493,13 +1437,13 @@
           180
         ],
         "parameters": {
-          "method": "PUT",
-          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $('Authorize & Match Signal Row').first().json.row_num }}:N{{ $('Authorize & Match Signal Row').first().json.row_num }}?valueInputOption=USER_ENTERED",
+          "method": "POST",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchUpdate",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
           "specifyBody": "json",
-          "jsonBody": "={{ JSON.stringify({ values: [['SUBMITTED', 'broker_order_id=' + ($json.id || '') + ' | submitted_hkt=' + $('Authorize & Match Signal Row').first().json.hkt_now]] }) }}",
+          "jsonBody": "={{ JSON.stringify({ valueInputOption: \"USER_ENTERED\", data: [ { range: \"daily_orders!M\" + $('Authorize & Match Signal Row').first().json.row_num + \":N\" + $('Authorize & Match Signal Row').first().json.row_num, values: [[\"SUBMITTED\", \"broker_order_id=\" + ($json.id || \"\") + \" | submitted_hkt=\" + $('Authorize & Match Signal Row').first().json.hkt_now]] }, { range: \"daily_orders!S\" + $('Authorize & Match Signal Row').first().json.row_num + \":S\" + $('Authorize & Match Signal Row').first().json.row_num, values: [[\"HUMAN_LUNCH_WINDOW\"]] } ] }) }}",
           "options": {
             "timeout": 30000
           }
@@ -1617,7 +1561,7 @@
         ],
         "parameters": {
           "method": "GET",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Y",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "options": {
@@ -1641,7 +1585,7 @@
           610
         ],
         "parameters": {
-          "jsCode": "const rows = ($input.first().json && $input.first().json.values) || [];\nconst now = new Date();\nconst etParts = new Intl.DateTimeFormat(\"en-US\", {\n  timeZone: \"America/New_York\",\n  year: \"numeric\", month: \"2-digit\", day: \"2-digit\", hour: \"2-digit\", minute: \"2-digit\", hour12: false\n}).formatToParts(now);\nconst getP = (t) => (etParts.find(p => p.type === t) || {}).value || \"00\";\nconst todayEt = getP(\"year\") + \"-\" + getP(\"month\") + \"-\" + getP(\"day\");\nconst etHour = Number(getP(\"hour\"));\nconst isEodCheck = etHour >= 16;\nconst hktNow = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace(\"T\", \" \").slice(0, 19);\n\nconst out = [];\nfor (let i = 1; i < rows.length; i++) {\n  const r = rows[i] || [];\n  const signalId = String(r[0] || \"\").trim();\n  const status = String(r[12] || \"\").trim();\n  if (status === \"SUBMITTED\" && signalId && !signalId.includes(\"-TEST-\")) {\n    out.push({\n      json: {\n        row_num: i + 1,\n        signal_id: signalId,\n        valid_for_date: String(r[2] || \"\").trim(),\n        ticker: String(r[5] || \"\").trim(),\n        side: String(r[6] || \"BUY\").trim().toUpperCase(),\n        qty: Number(r[7] || 0),\n        limit_price: Number(r[9] || 0),\n        stop_ref: Number(r[10] || 0),\n        prev_exec_note: String(r[13] || \"\").trim(),\n        slot_tier: String(r[14] || \"BASE_1_4\").trim(),\n        min_hops: String(r[15] || \"INF\").trim(),\n        today_et: todayEt,\n        is_eod_check: isEodCheck,\n        hkt_now: hktNow\n      }\n    });\n  }\n}\nreturn out;"
+          "jsCode": "const rows = ($input.first().json && $input.first().json.values) || [];\nconst now = new Date();\nconst etParts = new Intl.DateTimeFormat(\"en-US\", {\n  timeZone: \"America/New_York\",\n  year: \"numeric\", month: \"2-digit\", day: \"2-digit\", hour: \"2-digit\", minute: \"2-digit\", hour12: false\n}).formatToParts(now);\nconst getP = (t) => (etParts.find(p => p.type === t) || {}).value || \"00\";\nconst todayEt = getP(\"year\") + \"-\" + getP(\"month\") + \"-\" + getP(\"day\");\nconst etHour = Number(getP(\"hour\"));\nconst isEodCheck = etHour >= 16;\nconst hktNow = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace(\"T\", \" \").slice(0, 19);\n\nconst out = [];\nfor (let i = 1; i < rows.length; i++) {\n  const r = rows[i] || [];\n  const signalId = String(r[0] || \"\").trim();\n  const status = String(r[12] || \"\").trim();\n  if ((status === \"SUBMITTED\" || status === \"SUBMITTED_PAPER\") && signalId && !signalId.includes(\"-TEST-\")) {\n    out.push({\n      json: {\n        row_num: i + 1,\n        signal_id: signalId,\n        valid_for_date: String(r[2] || \"\").trim(),\n        ticker: String(r[5] || \"\").trim(),\n        side: String(r[6] || \"BUY\").trim().toUpperCase(),\n        qty: Number(r[7] || 0),\n        limit_price: Number(r[9] || 0),\n        stop_ref: Number(r[10] || 0),\n        prev_exec_note: String(r[13] || \"\").trim(),\n        slot_tier: String(r[14] || \"BASE_1_4\").trim(),\n        min_hops: String(r[15] || \"INF\").trim(),\n        today_et: todayEt,\n        is_eod_check: isEodCheck,\n        hkt_now: hktNow\n      }\n    });\n  }\n}\nreturn out;"
         }
       },
       {
@@ -2204,8 +2148,8 @@
     "meta": null,
     "nodeGroups": [],
     "pinData": null,
-    "activeVersionId": "bc79da85-bfa5-49ba-958d-cbe8b976ee26",
-    "versionCounter": 1,
+    "activeVersionId": "d6b46068-ee68-4c04-a1ad-2a851837cd6b",
+    "versionCounter": 2,
     "triggerCount": 3,
     "sourceWorkflowId": null,
     "tags": [],
@@ -2215,6 +2159,1245 @@
         "createdAt": "2026-12-24T05:42:49.083Z",
         "role": "workflow:owner",
         "workflowId": "USnhZdRmzMrPJ9lq",
+        "projectId": "Y6dvuQ4nzKWg3ve8",
+        "project": {
+          "updatedAt": "2026-11-11T08:52:00.756Z",
+          "createdAt": "2026-10-25T08:15:55.427Z",
+          "id": "Y6dvuQ4nzKWg3ve8",
+          "name": "Dominic Yu <dominic.cl.yu@gmail.com>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "customTelemetryTags": [],
+          "creatorId": "46b37ab2-65ff-46bb-aa28-a54d8ee86a74"
+        }
+      }
+    ],
+    "versionMetadata": {
+      "name": null,
+      "description": null
+    }
+  },
+  {
+    "updatedAt": "2026-12-26T08:33:44.182Z",
+    "createdAt": "2026-12-26T08:30:59.003Z",
+    "id": "2t6lL3USKQ35hE87",
+    "name": "Book B Gate 2 — HKT Lunchtime Window, 14:00 Auto-Fallback & Homework Checkpoints",
+    "description": null,
+    "active": true,
+    "isArchived": false,
+    "nodes": [
+      {
+        "id": "hkt-a1",
+        "name": "Schedule 12:30 HKT Lunchtime Prompt",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "30 12 * * 1-5"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hkt-a2",
+        "name": "Lunch 12:30: Read daily_orders",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          240,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A1:Y500",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "hkt-a3",
+        "name": "Lunch 12:30: Filter Pending For Today",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          480,
+          0
+        ],
+        "parameters": {
+          "jsCode": "const rows = ($input.first().json && $input.first().json.values) || [];\nconst todayHkt = new Intl.DateTimeFormat(\"en-CA\", {\n  timeZone: \"Asia/Hong_Kong\", year: \"numeric\", month: \"2-digit\", day: \"2-digit\"\n}).format(new Date());\n\nconst out = [];\nfor (let i = 1; i < rows.length; i++) {\n  const r = rows[i] || [];\n  const signalId = String(r[0] || \"\").trim();\n  const validForDate = String(r[2] || \"\").trim();\n  const ticker = String(r[5] || \"\").trim();\n  const side = String(r[6] || \"BUY\").trim().toUpperCase();\n  const qty = Number(r[7] || 0);\n  const limitPrice = Number(r[9] || 0);\n  const stopRef = String(r[10] || \"\").trim();\n  const reasonZhHk = String(r[11] || \"\").trim();\n  const status = String(r[12] || \"\").trim();\n  const slotTier = String(r[14] || \"BASE_1_4\").trim();\n  const minHops = String(r[15] || \"INF\").trim();\n  const graphCode = String(r[16] || \"\").trim();\n  const targetDate = String(r[17] || validForDate).trim();\n  const riskTier = String(r[19] || \"\").trim().toUpperCase() || (reasonZhHk.includes(\"🔴\") ? \"RED\" : reasonZhHk.includes(\"🟡\") ? \"YELLOW\" : \"GREEN\");\n  const refClose = String(r[20] || \"\").trim();\n  const existingMsgId = String(r[22] || \"\").trim();\n\n  if (status === \"PENDING_APPROVAL\" && targetDate === todayHkt && signalId && !existingMsgId) {\n    const tgText = [\n      \"🍽️ Book B 午間決策 (12:30–14:00 HKT)\",\n      reasonZhHk || (riskTier === \"RED\" ? \"🔴\" : riskTier === \"YELLOW\" ? \"🟡\" : \"🟢\") + \" [\" + riskTier + \"]\",\n      \"Signal ID: \" + signalId,\n      \"股票: \" + ticker + \" | 方向: \" + side + \" | 數量: \" + qty + \" 股\",\n      \"DAY LIMIT: $\" + limitPrice.toFixed(2) + (refClose ? \" (ref $\" + Number(refClose).toFixed(2) + \")\" : \"\") + \" | 止蝕參考: \" + (stopRef ? \"$\" + stopRef : \"N/A\"),\n      \"Slot Tier: \" + slotTier + \" | min_hops: \" + minHops + \" | Code: \" + graphCode,\n      \"目標美股開市日: \" + targetDate,\n      \"⏰ 請於 14:00 HKT 前撳掣；逾時將鎖定按鈕並啟動自動 EV/風控決策。\"\n    ].join(\"\\n\");\n\n    out.push({\n      json: {\n        row_num: i + 1,\n        signal_id: signalId,\n        ticker,\n        side,\n        qty,\n        target_us_open_date: targetDate,\n        tg_text: tgText\n      }\n    });\n  }\n}\nreturn out;"
+        }
+      },
+      {
+        "id": "hkt-a4",
+        "name": "Lunch 12:30: Send Interactive Card",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          720,
+          0
+        ],
+        "parameters": {
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
+          "text": "={{ String($json.tg_text).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") }}",
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "✅ 批准落單",
+                      "additionalFields": {
+                        "callback_data": "=g2_ap:{{ $json.signal_id }}"
+                      }
+                    },
+                    {
+                      "text": "❌ 拒絕",
+                      "additionalFields": {
+                        "callback_data": "=g2_rj:{{ $json.signal_id }}"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
+          }
+        }
+      },
+      {
+        "id": "hkt-a5",
+        "name": "Lunch 12:30: Save telegram_message_id",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          960,
+          0
+        ],
+        "parameters": {
+          "method": "PUT",
+          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!W{{ $('Lunch 12:30: Filter Pending For Today').item.json.row_num }}:W{{ $('Lunch 12:30: Filter Pending For Today').item.json.row_num }}?valueInputOption=RAW",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ values: [[ String(($json.result && $json.result.message_id) || $json.message_id || \"\") ]] }) }}",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "hkt-b1",
+        "name": "Schedule 13:45 HKT Reminder",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          260
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "45 13 * * 1-5"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hkt-b2",
+        "name": "Reminder 13:45: Read daily_orders",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          240,
+          260
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A1:Y500",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "hkt-b3",
+        "name": "Reminder 13:45: Build Reminder If Pending",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          480,
+          260
+        ],
+        "parameters": {
+          "jsCode": "const rows = ($input.first().json && $input.first().json.values) || [];\nconst todayHkt = new Intl.DateTimeFormat(\"en-CA\", {\n  timeZone: \"Asia/Hong_Kong\", year: \"numeric\", month: \"2-digit\", day: \"2-digit\"\n}).format(new Date());\n\nconst pending = [];\nfor (let i = 1; i < rows.length; i++) {\n  const r = rows[i] || [];\n  const signalId = String(r[0] || \"\").trim();\n  const validForDate = String(r[2] || \"\").trim();\n  const ticker = String(r[5] || \"\").trim();\n  const side = String(r[6] || \"BUY\").trim().toUpperCase();\n  const qty = String(r[7] || \"\").trim();\n  const status = String(r[12] || \"\").trim();\n  const targetDate = String(r[17] || validForDate).trim();\n  if (status === \"PENDING_APPROVAL\" && targetDate === todayHkt && signalId) {\n    pending.push(\"• \" + ticker + \" (\" + side + \" \" + qty + \"股) — \" + signalId);\n  }\n}\nif (!pending.length) return [];\n\nconst tgText = [\n  \"⏰ 14:00 HKT 將啟動自動 EV/風控決策（剩餘 15 分鐘）\",\n  \"以下 \" + pending.length + \" 隻訊號仍待審批（\" + todayHkt + \"）：\",\n  ...pending,\n  \"請於 14:00 HKT 前在上方午間決策卡撳掣，否則系統將鎖定按鈕並按預設規則自動處理。\"\n].join(\"\\n\");\n\nreturn [{ json: { tg_text: tgText, pending_count: pending.length } }];"
+        }
+      },
+      {
+        "id": "hkt-b4",
+        "name": "Reminder 13:45: Send Telegram",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          720,
+          260
+        ],
+        "parameters": {
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
+          "text": "={{ String($json.tg_text).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
+          }
+        }
+      },
+      {
+        "id": "hkt-c1",
+        "name": "Schedule 14:00 HKT Auto-Fallback",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          560
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "0 14 * * 1-5"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hkt-c2",
+        "name": "Auto 14:00: Batch Read Sheet State",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          240,
+          560
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchGet?ranges=daily_orders!A1:Y500&ranges=account_state!A1:L20&ranges=candidate_pool!A1:Q20",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "hkt-c3",
+        "name": "Auto 14:00: Parse Pending Candidates",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          480,
+          560
+        ],
+        "parameters": {
+          "jsCode": "const vr = ($input.first().json && $input.first().json.valueRanges) || [];\nconst orderRows = (vr[0] && vr[0].values) || [];\nconst acctRows = (vr[1] && vr[1].values) || [];\nconst candRows = (vr[2] && vr[2].values) || [];\n\nconst todayHkt = new Intl.DateTimeFormat(\"en-CA\", {\n  timeZone: \"Asia/Hong_Kong\", year: \"numeric\", month: \"2-digit\", day: \"2-digit\"\n}).format(new Date());\nconst hktNow = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace(\"T\", \" \").slice(0, 19);\n\n// Extract NLV & SGOV price from account_state\nconst nlv = Number((acctRows[1] && acctRows[1][1]) || 31945.07);\nlet sgovPrice = 100.30;\nfor (let i = 4; i < acctRows.length; i++) {\n  if (String((acctRows[i] && acctRows[i][0]) || \"\").trim().toUpperCase() === \"SGOV\") {\n    const p = Number(acctRows[i][6] || 0);\n    if (p > 0) sgovPrice = p;\n  }\n}\n\n// Map ticker -> composite_score from candidate_pool!J (col index 9)\nconst compMap = {};\nfor (let i = 1; i < candRows.length; i++) {\n  const r = candRows[i] || [];\n  const t = String(r[0] || \"\").trim().toUpperCase();\n  if (t && r[9] !== undefined && r[9] !== \"\") {\n    compMap[t] = Number(r[9]);\n  }\n}\n\nconst out = [];\nfor (let i = 1; i < orderRows.length; i++) {\n  const r = orderRows[i] || [];\n  const signalId = String(r[0] || \"\").trim();\n  const validForDate = String(r[2] || \"\").trim();\n  const ticker = String(r[5] || \"\").trim().toUpperCase();\n  const side = String(r[6] || \"BUY\").trim().toUpperCase();\n  const qty = Math.floor(Number(r[7] || 0));\n  const limitPrice = Number(r[9] || 0);\n  const stopPx = Number(r[10] || 0);\n  const reasonZhHk = String(r[11] || \"\").trim();\n  const status = String(r[12] || \"\").trim();\n  const slotTier = String(r[14] || \"BASE_1_4\").trim();\n  const targetDate = String(r[17] || validForDate).trim();\n  const riskTier = String(r[19] || \"\").trim().toUpperCase() || (reasonZhHk.includes(\"🔴\") ? \"RED\" : reasonZhHk.includes(\"🟡\") ? \"YELLOW\" : \"GREEN\");\n  const refCloseRaw = String(r[20] || \"\").trim();\n  const refClose = refCloseRaw ? Number(refCloseRaw) : (side === \"BUY\" ? Math.round((limitPrice / 1.005) * 100) / 100 : Math.round((limitPrice / 0.995) * 100) / 100);\n  const compRaw = String(r[21] || \"\").trim();\n  const compScore = compRaw ? Number(compRaw) : (compMap[ticker] !== undefined ? compMap[ticker] : null);\n  const tgMsgId = String(r[22] || \"\").trim();\n  const earningsWithin5d = riskTier === \"RED\" && (reasonZhHk.includes(\"業績\") || reasonZhHk.toLowerCase().includes(\"earnings\"));\n\n  if (status === \"PENDING_APPROVAL\" && targetDate === todayHkt && signalId) {\n    out.push({\n      json: {\n        row_num: i + 1,\n        order_id: signalId,\n        ticker,\n        action: side,\n        qty,\n        ref_close: refClose,\n        stop_px: stopPx,\n        risk_tier: riskTier,\n        slot_tier: slotTier,\n        comp_score: compScore,\n        earnings_within_5d: earningsWithin5d,\n        reason_zh_hk: reasonZhHk,\n        telegram_message_id: tgMsgId,\n        nlv,\n        sgov_price: sgovPrice,\n        target_us_open_date: targetDate,\n        hkt_now: hktNow,\n        locked_card_text: \"🔒 [14:00 HKT 午間視窗已關閉 — 系統已鎖定按鈕並交由自動風控決策]\\nSignal ID: \" + signalId + \"\\n股票: \" + ticker + \" | \" + side + \" \" + qty + \" 股 | ref $\" + refClose.toFixed(2)\n      }\n    });\n  }\n}\nreturn out;"
+        }
+      },
+      {
+        "id": "hkt-c4",
+        "name": "Auto 14:00: Lock 12:30 Card Buttons",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "continueOnFail": true,
+        "position": [
+          720,
+          440
+        ],
+        "parameters": {
+          "operation": "editMessageText",
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
+          "messageId": "={{ Number($json.telegram_message_id || 0) }}",
+          "text": "={{ String($json.locked_card_text).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") }}",
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": []
+          },
+          "additionalFields": {
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
+          }
+        }
+      },
+      {
+        "id": "hkt-c5",
+        "name": "Auto 14:00: If YELLOW Tier",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          720,
+          620
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "is-yellow",
+                "leftValue": "={{ $json.risk_tier }}",
+                "rightValue": "YELLOW",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "hkt-c6",
+        "name": "Auto 14:00: Ollama YELLOW Tail Check",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "continueOnFail": true,
+        "position": [
+          960,
+          520
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://ollama.com/api/chat",
+          "authentication": "genericCredentialType",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ model: \"deepseek-v4.1-flash\", stream: false, format: \"json\", options: { temperature: 0.0 }, messages: [ { role: \"system\", content: \"You are a strict read-only downside-tail risk classifier for US equities. Return ONLY JSON: {\\\"ollama_tail_verdict\\\": \\\"LOW_DOWNSIDE_TAIL\\\" or \\\"ELEVATED_DOWNSIDE_TAIL\\\"}. Do not alter qty, price, or stop.\" }, { role: \"user\", content: \"Classify downside tail risk for YELLOW candidate \" + $json.ticker + \" (\" + $json.slot_tier + \"), ref_close=\" + $json.ref_close + \", stop_px=\" + $json.stop_px + \", note: \" + $json.reason_zh_hk } ] }) }}",
+          "options": {
+            "timeout": 45000
+          },
+          "genericAuthType": "httpHeaderAuth"
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpHeaderAuth"
+          }
+        }
+      },
+      {
+        "id": "hkt-c7",
+        "name": "Auto 14:00: Attach YELLOW Verdict",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1200,
+          520
+        ],
+        "parameters": {
+          "jsCode": "const cand = $('Auto 14:00: If YELLOW Tier').item.json;\nconst resp = $input.item.json || {};\nlet verdict = \"ELEVATED_DOWNSIDE_TAIL\";\ntry {\n  const raw = (resp.message && resp.message.content) || resp.response || \"\";\n  if (raw) {\n    const obj = JSON.parse(raw);\n    const v = String(obj.ollama_tail_verdict || \"\").trim().toUpperCase();\n    if (v === \"LOW_DOWNSIDE_TAIL\" || v === \"ELEVATED_DOWNSIDE_TAIL\") verdict = v;\n  }\n} catch (e) {}\nreturn [{ json: { ...cand, ollama_tail_verdict: verdict } }];"
+        }
+      },
+      {
+        "id": "hkt-c8",
+        "name": "Auto 14:00: Attach Non-YELLOW Verdict",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1080,
+          720
+        ],
+        "parameters": {
+          "jsCode": "return $input.all().map(it => ({ json: { ...it.json, ollama_tail_verdict: null } }));"
+        }
+      },
+      {
+        "id": "hkt-c9",
+        "name": "Auto 14:00: Merge Verdicts",
+        "type": "n8n-nodes-base.merge",
+        "typeVersion": 3,
+        "position": [
+          1440,
+          620
+        ],
+        "parameters": {
+          "mode": "append"
+        }
+      },
+      {
+        "id": "hkt-c10",
+        "name": "Auto 14:00: Build Decider SSH Command",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1680,
+          620
+        ],
+        "parameters": {
+          "jsCode": "const items = $input.all().map(x => x.json);\nif (!items.length) return [];\nconst first = items[0];\nconst payload = {\n  candidates: items.map(c => ({\n    order_id: c.order_id,\n    ticker: c.ticker,\n    action: c.action,\n    qty: c.qty,\n    ref_close: c.ref_close,\n    stop_px: c.stop_px,\n    risk_tier: c.risk_tier,\n    slot_tier: c.slot_tier,\n    comp_score: c.comp_score,\n    earnings_within_5d: c.earnings_within_5d,\n    ollama_tail_verdict: c.ollama_tail_verdict\n  })),\n  nlv: first.nlv,\n  target_us_open_date: first.target_us_open_date,\n  dry_run: false\n};\nconst b64 = Buffer.from(JSON.stringify(payload), \"utf8\").toString(\"base64\");\nconst cmd = \"echo '\" + b64 + \"' | base64 -d | /opt/book-b/.venv/bin/python /opt/book-b/gate2_auto_decider.py --candidates-json - --readiness-state /opt/book-b/state/gate2_readiness_state.json --compact\";\nconst rowMap = {};\nfor (const c of items) rowMap[c.order_id] = c;\nreturn [{\n  json: {\n    ssh_cmd: cmd,\n    row_map: rowMap,\n    sgov_price: first.sgov_price,\n    target_us_open_date: first.target_us_open_date,\n    hkt_now: first.hkt_now\n  }\n}];"
+        }
+      },
+      {
+        "id": "hkt-c11",
+        "name": "Auto 14:00: Run gate2_auto_decider.py",
+        "type": "n8n-nodes-base.ssh",
+        "typeVersion": 1,
+        "position": [
+          1920,
+          620
+        ],
+        "parameters": {
+          "command": "={{ $json.ssh_cmd }}",
+          "authentication": "privateKey"
+        },
+        "credentials": {
+          "sshPrivateKey": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "sshPrivateKey"
+          }
+        }
+      },
+      {
+        "id": "hkt-c12",
+        "name": "Auto 14:00: Fetch Alpaca Paper Account",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2160,
+          620
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://paper-api.alpaca.markets/v2/account",
+          "authentication": "genericCredentialType",
+          "options": {
+            "timeout": 30000
+          },
+          "genericAuthType": "httpCustomAuth"
+        },
+        "credentials": {
+          "httpCustomAuth": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpCustomAuth"
+          }
+        }
+      },
+      {
+        "id": "hkt-c13",
+        "name": "Auto 14:00: Parse Decisions & Plan Orders",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2400,
+          620
+        ],
+        "parameters": {
+          "jsCode": "const meta = $('Auto 14:00: Build Decider SSH Command').first().json;\nconst sshOut = $('Auto 14:00: Run gate2_auto_decider.py').first().json;\nconst acct = $input.first().json || {};\nconst raw = String(sshOut.stdout || \"\").trim();\nconst jStart = raw.indexOf(\"{\");\nif (jStart < 0) throw new Error(\"gate2_auto_decider.py invalid stdout: \" + raw.slice(0, 400));\nconst res = JSON.parse(raw.slice(jStart));\n\nconst settledCash = Number(acct.cash || 0);\nconst sgovPrice = Number(meta.sgov_price || 100.30);\nconst decisions = res.decisions || [];\nconst approvedLive = decisions.filter(d => d.decision === \"APPROVE\" && !res.dry_run && !String(d.order_id || \"\").includes(\"-TEST-\"));\n\nlet totalBuyCost = 0;\nfor (const d of approvedLive) {\n  if (String(d.action || \"BUY\").toUpperCase() === \"BUY\") {\n    totalBuyCost += Number(d.qty || 0) * Number(d.limit_px || 0);\n  }\n}\nconst cashShortfall = Math.max(0, totalBuyCost - settledCash);\nconst sgovSellQty = cashShortfall > 0 ? Math.ceil((cashShortfall * 1.005) / sgovPrice) : 0;\n\n// Build sheet batchUpdate for all decisions\nconst sheetUpdates = [];\nconst reportLines = [\n  \"🤖 14:00 HKT 自動決策執行報告 (\" + meta.target_us_open_date + \")\",\n  \"• Broker Mode: paper_only (https://paper-api.alpaca.markets)\",\n  \"• 帳戶現金: $\" + settledCash.toFixed(2) + (sgovSellQty > 0 ? \" | SGOV 補現金賣出: \" + sgovSellQty + \" 股\" : \" | 無需賣出 SGOV\"),\n  \"• 決策摘要: 批准 \" + (res.approved || []).length + \" / 拒絕 \" + (res.rejected || []).length\n];\n\nfor (const d of decisions) {\n  const orig = meta.row_map[d.order_id] || {};\n  const rowNum = orig.row_num;\n  const isApprove = d.decision === \"APPROVE\";\n  const newStatus = isApprove ? \"SUBMITTED_PAPER\" : \"AUTO_REJECTED\";\n  const evStr = d.ev_score !== null && d.ev_score !== undefined ? Number(d.ev_score).toFixed(4) : \"\";\n  const execNote = \"AUTO_2PM_FALLBACK | \" + d.reason_code + (evStr ? \" | ev=\" + evStr : \"\") + \" @ \" + meta.hkt_now;\n\n  if (rowNum) {\n    sheetUpdates.push(\n      { range: \"daily_orders!M\" + rowNum + \":N\" + rowNum, values: [[newStatus, execNote]] },\n      { range: \"daily_orders!S\" + rowNum + \":S\" + rowNum, values: [[\"AUTO_2PM_FALLBACK\"]] },\n      { range: \"daily_orders!X\" + rowNum + \":Y\" + rowNum, values: [[String(d.reason_code || \"\"), evStr]] }\n    );\n  }\n  const icon = isApprove ? \"✅\" : \"⛔\";\n  reportLines.push(icon + \" \" + d.ticker + \" (\" + d.order_id + \"): \" + d.decision + \" | \" + d.reason_code + (evStr ? \" | EV=\" + evStr : \"\") + \" | qty=\" + d.qty + \" @ $\" + Number(d.limit_px || 0).toFixed(2));\n}\n\nconst logBody = {\n  values: [[\n    meta.hkt_now,\n    \"schedule_1400_hkt\",\n    \"AUTO_2PM_FALLBACK\",\n    decisions.map(d => d.order_id).join(\",\"),\n    \"Auto-decided \" + decisions.length + \" pending row(s): approved=\" + (res.approved || []).length + \", rejected=\" + (res.rejected || []).length + (sgovSellQty > 0 ? \", sgov_sell=\" + sgovSellQty : \"\"),\n    \"14:00 HKT 自動決策完成：批准 \" + (res.approved || []).length + \" 隻、拒絕 \" + (res.rejected || []).length + \" 隻（paper_only）。\",\n    approvedLive.length > 0 ? \"PAPER_ORDER_SUBMITTED\" : \"NONE\",\n    \"daily_orders, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{\n  json: {\n    needs_sgov_sell: sgovSellQty > 0,\n    sgov_order_body: sgovSellQty > 0 ? {\n      symbol: \"SGOV\",\n      qty: String(sgovSellQty),\n      side: \"sell\",\n      type: \"market\",\n      time_in_force: \"day\"\n    } : null,\n    approved_orders: approvedLive.map(d => ({\n      symbol: d.ticker,\n      qty: String(Math.floor(Number(d.qty))),\n      side: String(d.action || \"BUY\").toLowerCase(),\n      type: \"limit\",\n      time_in_force: \"day\",\n      limit_price: Number(d.limit_px).toFixed(2),\n      client_order_id: d.order_id\n    })),\n    sheet_batch_body: { valueInputOption: \"USER_ENTERED\", data: sheetUpdates },\n    log_body: logBody,\n    tg_text: reportLines.join(\"\\n\")\n  }\n}];"
+        }
+      },
+      {
+        "id": "hkt-c14",
+        "name": "Auto 14:00: If Needs SGOV Funding Sell",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          2640,
+          500
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "id": "need-sgov",
+                "leftValue": "={{ $json.needs_sgov_sell }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "hkt-c15",
+        "name": "Auto 14:00: Submit SGOV Funding SELL (Alpaca Paper)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2880,
+          440
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://paper-api.alpaca.markets/v2/orders",
+          "authentication": "genericCredentialType",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.sgov_order_body) }}",
+          "options": {
+            "timeout": 30000
+          },
+          "genericAuthType": "httpCustomAuth"
+        },
+        "credentials": {
+          "httpCustomAuth": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpCustomAuth"
+          }
+        }
+      },
+      {
+        "id": "hkt-c16",
+        "name": "Auto 14:00: Expand Approved Orders",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          3120,
+          500
+        ],
+        "parameters": {
+          "jsCode": "const plan = $('Auto 14:00: Parse Decisions & Plan Orders').first().json;\nreturn (plan.approved_orders || []).map(o => ({ json: o }));"
+        }
+      },
+      {
+        "id": "hkt-c17",
+        "name": "Auto 14:00: Submit LIMIT Order (Alpaca Paper)",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3360,
+          500
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://paper-api.alpaca.markets/v2/orders",
+          "authentication": "genericCredentialType",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json) }}",
+          "options": {
+            "timeout": 30000
+          },
+          "genericAuthType": "httpCustomAuth"
+        },
+        "credentials": {
+          "httpCustomAuth": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpCustomAuth"
+          }
+        }
+      },
+      {
+        "id": "hkt-c18",
+        "name": "Auto 14:00: Update daily_orders",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2640,
+          740
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchUpdate",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.sheet_batch_body) }}",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "hkt-c19",
+        "name": "Auto 14:00: Log Audit to grok_activity_log",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2880,
+          740
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($('Auto 14:00: Parse Decisions & Plan Orders').first().json.log_body) }}",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "hkt-c20",
+        "name": "Auto 14:00: Send Execution Report Telegram",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          3120,
+          740
+        ],
+        "parameters": {
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
+          "text": "={{ String($('Auto 14:00: Parse Decisions & Plan Orders').first().json.tg_text).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
+          }
+        }
+      },
+      {
+        "id": "hkt-d1",
+        "name": "Schedule Homework Draft (2027-01-07 08:30 HKT)",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          1020
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "30 8 7 1 *"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hkt-d2",
+        "name": "Schedule Homework Final (2027-01-08 05:30 HKT)",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          1200
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "30 5 8 1 *"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hkt-d3",
+        "name": "Homework: Batch Read All Sheet Tabs",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          260,
+          1110
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchGet?ranges=account_state!A1:N30&ranges=daily_orders!A1:Y500&ranges=grok_activity_log!A1:J500&ranges=candidate_pool!A1:Q30",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "hkt-d4",
+        "name": "Homework: Build Snapshot SSH Command",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          500,
+          1110
+        ],
+        "parameters": {
+          "jsCode": "const vr = ($input.first().json && $input.first().json.valueRanges) || [];\nconst payload = {\n  account_state: (vr[0] && vr[0].values) || [],\n  daily_orders: (vr[1] && vr[1].values) || [],\n  grok_activity_log: (vr[2] && vr[2].values) || [],\n  candidate_pool: (vr[3] && vr[3].values) || []\n};\nconst b64 = Buffer.from(JSON.stringify(payload), \"utf8\").toString(\"base64\");\nconst cmd = \"echo '\" + b64 + \"' | base64 -d | /opt/book-b/.venv/bin/python /opt/book-b/export_homework_snapshot.py --sheet-json - --print-md\";\nreturn [{ json: { ssh_cmd: cmd } }];"
+        }
+      },
+      {
+        "id": "hkt-d5",
+        "name": "Homework: Run export_homework_snapshot.py",
+        "type": "n8n-nodes-base.ssh",
+        "typeVersion": 1,
+        "position": [
+          740,
+          1110
+        ],
+        "parameters": {
+          "command": "={{ $json.ssh_cmd }}",
+          "authentication": "privateKey"
+        },
+        "credentials": {
+          "sshPrivateKey": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "sshPrivateKey"
+          }
+        }
+      },
+      {
+        "id": "hkt-d6",
+        "name": "Homework: Split Markdown <=3900 Chars",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          980,
+          1110
+        ],
+        "parameters": {
+          "jsCode": "const md = String($input.first().json.stdout || \"\").trim();\nif (!md) return [{ json: { chunk: \"⚠️ export_homework_snapshot.py returned empty output.\" } }];\nconst MAX = 3900;\nconst lines = md.split(\"\\n\");\nconst chunks = [];\nlet cur = \"\";\nfor (const line of lines) {\n  if ((cur.length + line.length + 1) > MAX) {\n    if (cur) chunks.push(cur);\n    cur = line.length > MAX ? line.slice(0, MAX) : line;\n  } else {\n    cur = cur ? (cur + \"\\n\" + line) : line;\n  }\n}\nif (cur) chunks.push(cur);\nreturn chunks.map((c, idx) => ({\n  json: {\n    chunk: chunks.length > 1 ? \"[\" + (idx + 1) + \"/\" + chunks.length + \"]\\n\" + c : c\n  }\n}));"
+        }
+      },
+      {
+        "id": "hkt-d7",
+        "name": "Homework: Push Summary to Telegram",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          1220,
+          1110
+        ],
+        "parameters": {
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
+          "text": "={{ String($json.chunk).replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\") }}",
+          "additionalFields": {
+            "appendAttribution": false,
+            "parse_mode": "HTML"
+          }
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "Schedule 12:30 HKT Lunchtime Prompt": {
+        "main": [
+          [
+            {
+              "node": "Lunch 12:30: Read daily_orders",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Lunch 12:30: Read daily_orders": {
+        "main": [
+          [
+            {
+              "node": "Lunch 12:30: Filter Pending For Today",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Lunch 12:30: Filter Pending For Today": {
+        "main": [
+          [
+            {
+              "node": "Lunch 12:30: Send Interactive Card",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Lunch 12:30: Send Interactive Card": {
+        "main": [
+          [
+            {
+              "node": "Lunch 12:30: Save telegram_message_id",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Schedule 13:45 HKT Reminder": {
+        "main": [
+          [
+            {
+              "node": "Reminder 13:45: Read daily_orders",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Reminder 13:45: Read daily_orders": {
+        "main": [
+          [
+            {
+              "node": "Reminder 13:45: Build Reminder If Pending",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Reminder 13:45: Build Reminder If Pending": {
+        "main": [
+          [
+            {
+              "node": "Reminder 13:45: Send Telegram",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Schedule 14:00 HKT Auto-Fallback": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Batch Read Sheet State",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Batch Read Sheet State": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Parse Pending Candidates",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Parse Pending Candidates": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Lock 12:30 Card Buttons",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Auto 14:00: If YELLOW Tier",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: If YELLOW Tier": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Ollama YELLOW Tail Check",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Auto 14:00: Attach Non-YELLOW Verdict",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Ollama YELLOW Tail Check": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Attach YELLOW Verdict",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Attach YELLOW Verdict": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Merge Verdicts",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Attach Non-YELLOW Verdict": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Merge Verdicts",
+              "type": "main",
+              "index": 1
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Merge Verdicts": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Build Decider SSH Command",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Build Decider SSH Command": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Run gate2_auto_decider.py",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Run gate2_auto_decider.py": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Fetch Alpaca Paper Account",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Fetch Alpaca Paper Account": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Parse Decisions & Plan Orders",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Parse Decisions & Plan Orders": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: If Needs SGOV Funding Sell",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Auto 14:00: Update daily_orders",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: If Needs SGOV Funding Sell": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Submit SGOV Funding SELL (Alpaca Paper)",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Auto 14:00: Expand Approved Orders",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Submit SGOV Funding SELL (Alpaca Paper)": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Expand Approved Orders",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Expand Approved Orders": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Submit LIMIT Order (Alpaca Paper)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Update daily_orders": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Log Audit to grok_activity_log",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Auto 14:00: Log Audit to grok_activity_log": {
+        "main": [
+          [
+            {
+              "node": "Auto 14:00: Send Execution Report Telegram",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Schedule Homework Draft (2027-01-07 08:30 HKT)": {
+        "main": [
+          [
+            {
+              "node": "Homework: Batch Read All Sheet Tabs",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Schedule Homework Final (2027-01-08 05:30 HKT)": {
+        "main": [
+          [
+            {
+              "node": "Homework: Batch Read All Sheet Tabs",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Homework: Batch Read All Sheet Tabs": {
+        "main": [
+          [
+            {
+              "node": "Homework: Build Snapshot SSH Command",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Homework: Build Snapshot SSH Command": {
+        "main": [
+          [
+            {
+              "node": "Homework: Run export_homework_snapshot.py",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Homework: Run export_homework_snapshot.py": {
+        "main": [
+          [
+            {
+              "node": "Homework: Split Markdown <=3900 Chars",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Homework: Split Markdown <=3900 Chars": {
+        "main": [
+          [
+            {
+              "node": "Homework: Push Summary to Telegram",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "timezone": "Asia/Hong_Kong",
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "staticData": {
+      "node:Schedule 12:30 HKT Lunchtime Prompt": {
+        "recurrenceRules": [
+          null
+        ],
+        "recurrenceRuleSignatures": [
+          null
+        ]
+      },
+      "node:Schedule 13:45 HKT Reminder": {
+        "recurrenceRules": [
+          null
+        ],
+        "recurrenceRuleSignatures": [
+          null
+        ]
+      },
+      "node:Schedule 14:00 HKT Auto-Fallback": {
+        "recurrenceRules": [
+          null
+        ],
+        "recurrenceRuleSignatures": [
+          null
+        ]
+      },
+      "node:Schedule Homework Draft (2027-01-07 08:30 HKT)": {
+        "recurrenceRules": [
+          null
+        ],
+        "recurrenceRuleSignatures": [
+          null
+        ]
+      },
+      "node:Schedule Homework Final (2027-01-08 05:30 HKT)": {
+        "recurrenceRules": [
+          null
+        ],
+        "recurrenceRuleSignatures": [
+          null
+        ]
+      }
+    },
+    "meta": null,
+    "nodeGroups": [],
+    "pinData": null,
+    "activeVersionId": "1ff47fcc-0abb-46ce-aa71-176788f5adab",
+    "versionCounter": 5,
+    "triggerCount": 5,
+    "sourceWorkflowId": null,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-12-26T08:30:59.010Z",
+        "createdAt": "2026-12-26T08:30:59.010Z",
+        "role": "workflow:owner",
+        "workflowId": "2t6lL3USKQ35hE87",
         "projectId": "Y6dvuQ4nzKWg3ve8",
         "project": {
           "updatedAt": "2026-11-11T08:52:00.756Z",

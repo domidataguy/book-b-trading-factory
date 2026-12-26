@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-24T05:42:49.068Z",
+  "updatedAt": "2026-12-26T08:33:43.668Z",
   "createdAt": "2026-12-24T05:42:49.068Z",
   "id": "USnhZdRmzMrPJ9lq",
   "name": "Book B Gate 2 — Telegram Approval Gate & T+1 Drift Audit",
@@ -63,7 +63,7 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Y",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "options": {
@@ -189,13 +189,13 @@
         -180
       ],
       "parameters": {
-        "method": "PUT",
-        "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchUpdate",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ values: [['REJECTED', 'REJECTED by Dominic via Telegram @ ' + $json.hkt_now]] }) }}",
+        "jsonBody": "={{ JSON.stringify({ valueInputOption: \"USER_ENTERED\", data: [ { range: \"daily_orders!M\" + $json.row_num + \":N\" + $json.row_num, values: [[\"REJECTED\", \"REJECTED by Dominic via Telegram @ \" + $json.hkt_now]] }, { range: \"daily_orders!S\" + $json.row_num + \":S\" + $json.row_num, values: [[\"HUMAN_LUNCH_WINDOW\"]] } ] }) }}",
         "options": {
           "timeout": 30000
         }
@@ -272,13 +272,13 @@
         0
       ],
       "parameters": {
-        "method": "PUT",
-        "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchUpdate",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ values: [['DRY_RUN_APPROVED', 'DRY_RUN_APPROVED (ZERO broker call) @ ' + $json.hkt_now]] }) }}",
+        "jsonBody": "={{ JSON.stringify({ valueInputOption: \"USER_ENTERED\", data: [ { range: \"daily_orders!M\" + $json.row_num + \":N\" + $json.row_num, values: [[\"DRY_RUN_APPROVED\", \"DRY_RUN_APPROVED (ZERO broker call) @ \" + $json.hkt_now]] }, { range: \"daily_orders!S\" + $json.row_num + \":S\" + $json.row_num, values: [[\"HUMAN_LUNCH_WINDOW\"]] } ] }) }}",
         "options": {
           "timeout": 30000
         }
@@ -383,13 +383,13 @@
         180
       ],
       "parameters": {
-        "method": "PUT",
-        "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $('Authorize & Match Signal Row').first().json.row_num }}:N{{ $('Authorize & Match Signal Row').first().json.row_num }}?valueInputOption=USER_ENTERED",
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchUpdate",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ values: [['SUBMITTED', 'broker_order_id=' + ($json.id || '') + ' | submitted_hkt=' + $('Authorize & Match Signal Row').first().json.hkt_now]] }) }}",
+        "jsonBody": "={{ JSON.stringify({ valueInputOption: \"USER_ENTERED\", data: [ { range: \"daily_orders!M\" + $('Authorize & Match Signal Row').first().json.row_num + \":N\" + $('Authorize & Match Signal Row').first().json.row_num, values: [[\"SUBMITTED\", \"broker_order_id=\" + ($json.id || \"\") + \" | submitted_hkt=\" + $('Authorize & Match Signal Row').first().json.hkt_now]] }, { range: \"daily_orders!S\" + $('Authorize & Match Signal Row').first().json.row_num + \":S\" + $('Authorize & Match Signal Row').first().json.row_num, values: [[\"HUMAN_LUNCH_WINDOW\"]] } ] }) }}",
         "options": {
           "timeout": 30000
         }
@@ -507,7 +507,7 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Y",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "options": {
@@ -531,7 +531,7 @@
         610
       ],
       "parameters": {
-        "jsCode": "const rows = ($input.first().json && $input.first().json.values) || [];\nconst now = new Date();\nconst etParts = new Intl.DateTimeFormat(\"en-US\", {\n  timeZone: \"America/New_York\",\n  year: \"numeric\", month: \"2-digit\", day: \"2-digit\", hour: \"2-digit\", minute: \"2-digit\", hour12: false\n}).formatToParts(now);\nconst getP = (t) => (etParts.find(p => p.type === t) || {}).value || \"00\";\nconst todayEt = getP(\"year\") + \"-\" + getP(\"month\") + \"-\" + getP(\"day\");\nconst etHour = Number(getP(\"hour\"));\nconst isEodCheck = etHour >= 16;\nconst hktNow = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace(\"T\", \" \").slice(0, 19);\n\nconst out = [];\nfor (let i = 1; i < rows.length; i++) {\n  const r = rows[i] || [];\n  const signalId = String(r[0] || \"\").trim();\n  const status = String(r[12] || \"\").trim();\n  if (status === \"SUBMITTED\" && signalId && !signalId.includes(\"-TEST-\")) {\n    out.push({\n      json: {\n        row_num: i + 1,\n        signal_id: signalId,\n        valid_for_date: String(r[2] || \"\").trim(),\n        ticker: String(r[5] || \"\").trim(),\n        side: String(r[6] || \"BUY\").trim().toUpperCase(),\n        qty: Number(r[7] || 0),\n        limit_price: Number(r[9] || 0),\n        stop_ref: Number(r[10] || 0),\n        prev_exec_note: String(r[13] || \"\").trim(),\n        slot_tier: String(r[14] || \"BASE_1_4\").trim(),\n        min_hops: String(r[15] || \"INF\").trim(),\n        today_et: todayEt,\n        is_eod_check: isEodCheck,\n        hkt_now: hktNow\n      }\n    });\n  }\n}\nreturn out;"
+        "jsCode": "const rows = ($input.first().json && $input.first().json.values) || [];\nconst now = new Date();\nconst etParts = new Intl.DateTimeFormat(\"en-US\", {\n  timeZone: \"America/New_York\",\n  year: \"numeric\", month: \"2-digit\", day: \"2-digit\", hour: \"2-digit\", minute: \"2-digit\", hour12: false\n}).formatToParts(now);\nconst getP = (t) => (etParts.find(p => p.type === t) || {}).value || \"00\";\nconst todayEt = getP(\"year\") + \"-\" + getP(\"month\") + \"-\" + getP(\"day\");\nconst etHour = Number(getP(\"hour\"));\nconst isEodCheck = etHour >= 16;\nconst hktNow = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace(\"T\", \" \").slice(0, 19);\n\nconst out = [];\nfor (let i = 1; i < rows.length; i++) {\n  const r = rows[i] || [];\n  const signalId = String(r[0] || \"\").trim();\n  const status = String(r[12] || \"\").trim();\n  if ((status === \"SUBMITTED\" || status === \"SUBMITTED_PAPER\") && signalId && !signalId.includes(\"-TEST-\")) {\n    out.push({\n      json: {\n        row_num: i + 1,\n        signal_id: signalId,\n        valid_for_date: String(r[2] || \"\").trim(),\n        ticker: String(r[5] || \"\").trim(),\n        side: String(r[6] || \"BUY\").trim().toUpperCase(),\n        qty: Number(r[7] || 0),\n        limit_price: Number(r[9] || 0),\n        stop_ref: Number(r[10] || 0),\n        prev_exec_note: String(r[13] || \"\").trim(),\n        slot_tier: String(r[14] || \"BASE_1_4\").trim(),\n        min_hops: String(r[15] || \"INF\").trim(),\n        today_et: todayEt,\n        is_eod_check: isEodCheck,\n        hkt_now: hktNow\n      }\n    });\n  }\n}\nreturn out;"
       }
     },
     {
@@ -1094,8 +1094,8 @@
   "meta": null,
   "nodeGroups": [],
   "pinData": null,
-  "activeVersionId": "bc79da85-bfa5-49ba-958d-cbe8b976ee26",
-  "versionCounter": 1,
+  "activeVersionId": "d6b46068-ee68-4c04-a1ad-2a851837cd6b",
+  "versionCounter": 2,
   "triggerCount": 3,
   "sourceWorkflowId": null,
   "tags": [],

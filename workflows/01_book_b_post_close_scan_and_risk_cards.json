@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-26T07:43:30.265Z",
+  "updatedAt": "2026-12-26T08:33:43.155Z",
   "createdAt": "2026-12-24T05:42:48.412Z",
   "id": "AowKBNhoREVQWSjE",
   "name": "Book B Gate 2 — Post-Close Scan & Tiered Risk Cards",
@@ -261,7 +261,7 @@
         440
       ],
       "parameters": {
-        "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst reg = scan.regime || {};\nconst ps = scan.portfolio_state || {};\nconst leaders = scan.top12_leaders || [];\nconst blocked = scan.blocked_candidates || [];\nconst openPos = scan.open_positions || [];\n\nconst pbWatch = leaders.filter(l => l.pb_signal_as_of).map(l => l.ticker);\nconst top5 = leaders.slice(0, 5).map(l => \"#\" + l.rank + \" \" + l.ticker + \" ($\" + Number(l.close_as_of).toFixed(2) + \")\").join(\", \");\n\nconst volAlerts = [];\nfor (const p of openPos) {\n  const atr = Number(p.atr14 || 0);\n  const move = Math.abs(Number(p.day_move || 0));\n  if (atr > 0 && move >= 1.8 * atr) {\n    const icon = move >= 2.5 * atr ? \"🔴\" : \"🟡\";\n    volAlerts.push(icon + \" \" + p.ticker + \" 單日波幅 \" + (move / atr).toFixed(2) + \"x ATR(14)\");\n  }\n}\n\nconst lines = [\n  \"📊 Book B Gate 2 收市脈搏 (\" + ctx.as_of + \" US Close)\",\n  \"• 大市 Regime：\" + (reg.regime_green ? \"🟢 GREEN\" : \"🔴 RED\") + \" (QQQ $\" + Number(reg.qqq_close || 0).toFixed(2) + \" vs 99% SMA50 $\" + Number(reg.qqq_threshold_99pct || 0).toFixed(2) + \")\",\n  \"• 帳戶 NLV：$\" + Number(ps.nlv_close || 0).toFixed(2) + \" | 現金 $\" + Number(ps.settled_cash_usd || 0).toFixed(2) + \" | SGOV \" + (ps.sgov_qty_held || 0) + \" 股 ($\" + Number(ps.sgov_market_value || 0).toFixed(2) + \")\",\n  \"• 持倉槽位：\" + (ps.untrimmed_open_count || 0) + \"/6 (Graph V1.2 Base 4 + Orthogonal 2)\",\n  \"• Top-12 領袖（Rebal \" + (scan.top12_rebalance_date || \"\") + \"）：\" + top5,\n  \"• Pullback 觀察：\" + (pbWatch.length ? pbWatch.join(\", \") : \"無符合回調訊號\"),\n  \"• Rule A/B 攔截：\" + (blocked.length ? blocked.map(b => b.ticker + \"(\" + b.reason_code + \")\").join(\", \") : \"無\"),\n  \"• 持倉波幅警示（>=1.8x ATR14）：\" + (volAlerts.length ? volAlerts.join(\"；\") : \"無\"),\n  \"• 今日新訊號：0（已同步 account_state 與 candidate_pool，冇落單）\"\n];\n\nconst logBody = {\n  values: [[\n    ctx.hkt_now,\n    ctx.trigger_source,\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Synced account_state & candidate_pool for \" + ctx.as_of + \"; 0 staged signals; sent EOD pulse\",\n    \"收市掃描完成（\" + ctx.as_of + \"），大市 \" + (reg.regime_green ? \"GREEN\" : \"RED\") + \"，NLV $\" + Number(ps.nlv_close || 0).toFixed(2) + \"，今日冇新訊號，冇落單。\",\n    \"NONE\",\n    \"account_state, candidate_pool, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{ json: { tg_text: lines.join(\"\\n\"), log_body: logBody } }];"
+        "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst reg = scan.regime || {};\nconst ps = scan.portfolio_state || {};\nconst leaders = scan.top12_leaders || [];\nconst blocked = scan.blocked_candidates || [];\nconst openPos = scan.open_positions || [];\nconst staged = scan.staged_signals || [];\nconst targetDate = ctx.target_us_open_date || ctx.valid_for_date || \"\";\n\nconst pbWatch = leaders.filter(l => l.pb_signal_as_of).map(l => l.ticker);\nconst top5 = leaders.slice(0, 5).map(l => \"#\" + l.rank + \" \" + l.ticker + \" ($\" + Number(l.close_as_of).toFixed(2) + \")\").join(\", \");\n\nconst volAlerts = [];\nfor (const p of openPos) {\n  const atr = Number(p.atr14 || 0);\n  const move = Math.abs(Number(p.day_move || 0));\n  if (atr > 0 && move >= 1.8 * atr) {\n    const icon = move >= 2.5 * atr ? \"🔴\" : \"🟡\";\n    volAlerts.push(icon + \" \" + p.ticker + \" 單日波幅 \" + (move / atr).toFixed(2) + \"x ATR(14)\");\n  }\n}\n\nconst signalLine = staged.length > 0\n  ? \"• 今日新訊號：\" + staged.length + \" 隻已排隊（\" + staged.map(s => s.ticker).join(\", \") + \"）— 將於 \" + targetDate + \" 12:30–14:00 HKT 推送午間互動決策卡\"\n  : \"• 今日新訊號：0（已同步 account_state 與 candidate_pool，冇落單）\";\n\nconst lines = [\n  \"📊 Book B Gate 2 收市脈搏 (\" + ctx.as_of + \" US Close)\",\n  \"• 大市 Regime：\" + (reg.regime_green ? \"🟢 GREEN\" : \"🔴 RED\") + \" (QQQ $\" + Number(reg.qqq_close || 0).toFixed(2) + \" vs 99% SMA50 $\" + Number(reg.qqq_threshold_99pct || 0).toFixed(2) + \")\",\n  \"• 帳戶 NLV：$\" + Number(ps.nlv_close || 0).toFixed(2) + \" | 現金 $\" + Number(ps.settled_cash_usd || 0).toFixed(2) + \" | SGOV \" + (ps.sgov_qty_held || 0) + \" 股 ($\" + Number(ps.sgov_market_value || 0).toFixed(2) + \")\",\n  \"• 持倉槽位：\" + (ps.untrimmed_open_count || 0) + \"/6 (Graph V1.2 Base 4 + Orthogonal 2)\",\n  \"• Top-12 領袖（Rebal \" + (scan.top12_rebalance_date || \"\") + \"）：\" + top5,\n  \"• Pullback 觀察：\" + (pbWatch.length ? pbWatch.join(\", \") : \"無符合回調訊號\"),\n  \"• Rule A/B 攔截：\" + (blocked.length ? blocked.map(b => b.ticker + \"(\" + b.reason_code + \")\").join(\", \") : \"無\"),\n  \"• 持倉波幅警示（>=1.8x ATR14）：\" + (volAlerts.length ? volAlerts.join(\"；\") : \"無\"),\n  signalLine\n];\n\nconst logBody = {\n  values: [[\n    ctx.hkt_now,\n    ctx.trigger_source,\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Synced account_state & candidate_pool for \" + ctx.as_of + \"; \" + staged.length + \" staged signal(s) queued for \" + targetDate + \" 12:30 HKT; sent EOD pulse\",\n    \"收市掃描完成（\" + ctx.as_of + \"），大市 \" + (reg.regime_green ? \"GREEN\" : \"RED\") + \"，NLV $\" + Number(ps.nlv_close || 0).toFixed(2) + \"，\" + (staged.length > 0 ? staged.length + \" 隻新訊號已排隊待 12:30 HKT 午間決策。\" : \"今日冇新訊號，冇落單。\"),\n    \"NONE\",\n    \"account_state, candidate_pool, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{ json: { tg_text: lines.join(\"\\n\"), log_body: logBody } }];"
       }
     },
     {
@@ -323,7 +323,7 @@
         160
       ],
       "parameters": {
-        "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst signals = scan.staged_signals || [];\nconst dateCompact = String(ctx.as_of || \"\").replace(/-/g, \"\");\n\nreturn signals.map((sig, idx) => {\n  const seq = String(idx + 1).padStart(2, \"0\");\n  const signalId = dateCompact + \"-B-\" + seq;\n  const side = String(sig.action || \"BUY\").toUpperCase();\n  const refClose = Number(sig.ref_close || 0);\n  const limitPrice = side === \"BUY\"\n    ? Math.round(refClose * 1.005 * 100) / 100\n    : Math.round(refClose * 0.995 * 100) / 100;\n  const nbCtx = sig.neighbor_context_1hop || {};\n  const commNeighbors = Array.isArray(nbCtx.commercial_neighbors)\n    ? nbCtx.commercial_neighbors.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || x.peer || JSON.stringify(x)))\n    : (Array.isArray(nbCtx) ? nbCtx.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || \"\")) : []);\n  const tickersForEarnings = [sig.ticker, ...commNeighbors].filter(Boolean).join(\" \");\n  return {\n    json: {\n      signal_id: signalId,\n      as_of: ctx.as_of,\n      valid_for_date: ctx.valid_for_date,\n      hkt_now: ctx.hkt_now,\n      trigger_source: ctx.trigger_source,\n      ticker: String(sig.ticker),\n      side,\n      qty: Number(sig.qty),\n      ref_close: refClose,\n      limit_price: limitPrice,\n      stop_ref: sig.stop_px !== undefined && sig.stop_px !== null ? Number(sig.stop_px) : \"\",\n      atr14: Number(sig.atr14 || 0),\n      day_move: Number(sig.day_move || 0),\n      slot_tier: String(sig.slot_tier || \"BASE_1_4\"),\n      min_hops: sig.min_hops_to_holdings === null || sig.min_hops_to_holdings === undefined ? \"INF\" : String(sig.min_hops_to_holdings),\n      graph_reason_code: String(sig.reason_code || \"RULE_A_PASS\"),\n      commercial_neighbors: commNeighbors,\n      tavily_earnings_query: tickersForEarnings + \" upcoming earnings date next 5 trading days\",\n      tavily_news_query: sig.ticker + \" stock guidance cut regulatory probe halt news last 72 hours\"\n    }\n  };\n});"
+        "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst signals = scan.staged_signals || [];\nconst leaders = scan.top12_leaders || [];\nconst compByTicker = {};\nfor (const l of leaders) {\n  if (l && l.ticker) {\n    compByTicker[String(l.ticker).toUpperCase()] = l.comp_score ?? l.composite_score ?? \"\";\n  }\n}\nconst dateCompact = String(ctx.as_of || \"\").replace(/-/g, \"\");\nconst targetUsOpenDate = ctx.target_us_open_date || ctx.valid_for_date;\n\nreturn signals.map((sig, idx) => {\n  const seq = String(idx + 1).padStart(2, \"0\");\n  const signalId = dateCompact + \"-B-\" + seq;\n  const side = String(sig.action || \"BUY\").toUpperCase();\n  const refClose = Number(sig.ref_close || 0);\n  const limitPrice = side === \"BUY\"\n    ? Math.round(refClose * 1.005 * 100) / 100\n    : Math.round(refClose * 0.995 * 100) / 100;\n  const ticker = String(sig.ticker);\n  const compScore = sig.comp_score ?? sig.composite_score ?? compByTicker[ticker.toUpperCase()] ?? \"\";\n  const nbCtx = sig.neighbor_context_1hop || {};\n  const commNeighbors = Array.isArray(nbCtx.commercial_neighbors)\n    ? nbCtx.commercial_neighbors.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || x.peer || JSON.stringify(x)))\n    : (Array.isArray(nbCtx) ? nbCtx.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || \"\")) : []);\n  const tickersForEarnings = [ticker, ...commNeighbors].filter(Boolean).join(\" \");\n  return {\n    json: {\n      signal_id: signalId,\n      as_of: ctx.as_of,\n      valid_for_date: targetUsOpenDate,\n      target_us_open_date: targetUsOpenDate,\n      hkt_now: ctx.hkt_now,\n      trigger_source: ctx.trigger_source,\n      ticker,\n      side,\n      qty: Number(sig.qty),\n      ref_close: refClose,\n      limit_price: limitPrice,\n      comp_score: compScore,\n      stop_ref: sig.stop_px !== undefined && sig.stop_px !== null ? Number(sig.stop_px) : \"\",\n      atr14: Number(sig.atr14 || 0),\n      day_move: Number(sig.day_move || 0),\n      slot_tier: String(sig.slot_tier || \"BASE_1_4\"),\n      min_hops: sig.min_hops_to_holdings === null || sig.min_hops_to_holdings === undefined ? \"INF\" : String(sig.min_hops_to_holdings),\n      graph_reason_code: String(sig.reason_code || \"RULE_A_PASS\"),\n      commercial_neighbors: commNeighbors,\n      tavily_earnings_query: tickersForEarnings + \" upcoming earnings date next 5 trading days\",\n      tavily_news_query: ticker + \" stock guidance cut regulatory probe halt news last 72 hours\"\n    }\n  };\n});"
       }
     },
     {
@@ -436,7 +436,7 @@
         160
       ],
       "parameters": {
-        "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst llmResp = $input.item.json || {};\nlet parsed = { risk_badge: \"YELLOW\", earnings_within_5d: false, note_zh_hk: \"未能完成自動新聞分類，請人手覆核業績日期同 72 小時新聞。\" };\ntry {\n  const raw = (llmResp.message && llmResp.message.content) || llmResp.response || \"\";\n  if (raw) {\n    const obj = JSON.parse(raw);\n    parsed = {\n      risk_badge: String(obj.risk_badge || \"YELLOW\").toUpperCase(),\n      earnings_within_5d: Boolean(obj.earnings_within_5d),\n      note_zh_hk: String(obj.note_zh_hk || parsed.note_zh_hk).trim()\n    };\n  }\n} catch (e) {}\n\n// Deterministic floor (LLM can never downgrade risk or alter qty/limit_price/stop_ref/slot_tier/min_hops)\nlet badge = parsed.risk_badge;\nif (![\"RED\", \"YELLOW\", \"GREEN\"].includes(badge)) badge = \"YELLOW\";\n\nif (parsed.earnings_within_5d) {\n  badge = \"RED\";\n} else if (badge === \"GREEN\") {\n  const bigMove = sig.atr14 > 0 && Math.abs(sig.day_move || 0) >= 1.5 * sig.atr14;\n  if (sig.slot_tier === \"ORTHOGONAL_5_6\" || bigMove) {\n    badge = \"YELLOW\";\n  }\n}\n\nconst bannerMap = {\n  RED: \"🔴 [裂口高危預警：建議拒絕]\",\n  YELLOW: \"🟡 [留意鏈上動態：審慎覆核]\",\n  GREEN: \"🟢 [標準合規訊號：正常執行]\"\n};\nconst banner = bannerMap[badge];\nconst reasonZhHk = banner + \" \" + parsed.note_zh_hk;\n\nconst neighborsStr = (sig.commercial_neighbors && sig.commercial_neighbors.length)\n  ? sig.commercial_neighbors.join(\", \")\n  : \"無 (N/A)\";\n\nconst tgText = [\n  banner,\n  \"Signal ID: \" + sig.signal_id,\n  \"股票: \" + sig.ticker + \" | 方向: \" + sig.side + \" | 數量: \" + sig.qty + \" 股\",\n  \"DAY LIMIT: $\" + Number(sig.limit_price).toFixed(2) + \" (ref $\" + Number(sig.ref_close).toFixed(2) + \") | 止蝕參考: $\" + (sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"N/A\"),\n  \"Slot Tier: \" + sig.slot_tier + \" | min_hops: \" + sig.min_hops + \" | Code: \" + sig.graph_reason_code,\n  \"1-hop 商業鄰居已查: \" + neighborsStr,\n  \"有效交易日: \" + sig.valid_for_date,\n  \"風險備註: \" + parsed.note_zh_hk\n].join(\"\\n\");\n\n// daily_orders!A:Q (17 columns)\nconst orderRow = [\n  sig.signal_id,\n  sig.hkt_now.slice(0, 16),\n  sig.valid_for_date,\n  \"B\",\n  \"SAT_70\",\n  sig.ticker,\n  sig.side,\n  String(sig.qty),\n  \"LIMIT\",\n  Number(sig.limit_price).toFixed(2),\n  sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"\",\n  reasonZhHk,\n  \"PENDING_APPROVAL\",\n  \"\",\n  sig.slot_tier,\n  sig.min_hops,\n  sig.graph_reason_code\n];\n\nconst logRow = [\n  sig.hkt_now,\n  sig.trigger_source,\n  \"GATE2_STAGE_SIGNAL\",\n  sig.signal_id,\n  \"Staged \" + sig.ticker + \" \" + sig.side + \" \" + sig.qty + \" @ $\" + Number(sig.limit_price).toFixed(2) + \" [\" + badge + \"]\",\n  banner + \" 已推送 \" + sig.ticker + \" 審批卡至 Telegram，等待 Dominic 撳掣。\",\n  \"NONE\",\n  \"account_state, candidate_pool, daily_orders, grok_activity_log\",\n  \"TRUE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    signal_id: sig.signal_id,\n    badge,\n    banner,\n    tg_text: tgText,\n    order_append_body: { values: [orderRow] },\n    log_append_body: { values: [logRow] }\n  }\n}];"
+        "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst llmResp = $input.item.json || {};\nlet parsed = { risk_badge: \"YELLOW\", earnings_within_5d: false, note_zh_hk: \"未能完成自動新聞分類，請人手覆核業績日期同 72 小時新聞。\" };\ntry {\n  const raw = (llmResp.message && llmResp.message.content) || llmResp.response || \"\";\n  if (raw) {\n    const obj = JSON.parse(raw);\n    parsed = {\n      risk_badge: String(obj.risk_badge || \"YELLOW\").toUpperCase(),\n      earnings_within_5d: Boolean(obj.earnings_within_5d),\n      note_zh_hk: String(obj.note_zh_hk || parsed.note_zh_hk).trim()\n    };\n  }\n} catch (e) {}\n\n// Deterministic floor (LLM can never downgrade risk or alter qty/limit_price/stop_ref/slot_tier/min_hops)\nlet badge = parsed.risk_badge;\nif (![\"RED\", \"YELLOW\", \"GREEN\"].includes(badge)) badge = \"YELLOW\";\n\nif (parsed.earnings_within_5d) {\n  badge = \"RED\";\n} else if (badge === \"GREEN\") {\n  const bigMove = sig.atr14 > 0 && Math.abs(sig.day_move || 0) >= 1.5 * sig.atr14;\n  if (sig.slot_tier === \"ORTHOGONAL_5_6\" || bigMove) {\n    badge = \"YELLOW\";\n  }\n}\n\nconst bannerMap = {\n  RED: \"🔴 [裂口高危預警：建議拒絕]\",\n  YELLOW: \"🟡 [留意鏈上動態：審慎覆核]\",\n  GREEN: \"🟢 [標準合規訊號：正常執行]\"\n};\nconst banner = bannerMap[badge];\nconst reasonZhHk = banner + \" \" + parsed.note_zh_hk;\nconst targetUsOpenDate = sig.target_us_open_date || sig.valid_for_date;\n\n// daily_orders!A:Y (25 columns: A:Q preserved + R:Y additive)\nconst orderRow = [\n  sig.signal_id,                                                                 // A: signal_id\n  sig.hkt_now.slice(0, 16),                                                      // B: created_at_hkt\n  targetUsOpenDate,                                                              // C: valid_for_date\n  \"B\",                                                                           // D: book\n  \"SAT_70\",                                                                      // E: leg_type\n  sig.ticker,                                                                    // F: ticker\n  sig.side,                                                                      // G: side\n  String(sig.qty),                                                               // H: qty\n  \"LIMIT\",                                                                       // I: order_type\n  Number(sig.limit_price).toFixed(2),                                            // J: limit_price\n  sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"\",                    // K: stop_ref\n  reasonZhHk,                                                                    // L: reason_zh_hk\n  \"PENDING_APPROVAL\",                                                            // M: status\n  \"\",                                                                            // N: exec_note\n  sig.slot_tier,                                                                 // O: slot_tier\n  sig.min_hops,                                                                  // P: min_hops\n  sig.graph_reason_code,                                                         // Q: graph_reason_code\n  targetUsOpenDate,                                                              // R: target_us_open_date\n  \"PENDING\",                                                                     // S: decision_actor\n  badge,                                                                         // T: risk_tier\n  Number(sig.ref_close).toFixed(2),                                              // U: ref_close (true ref_close)\n  sig.comp_score !== \"\" && sig.comp_score !== null && sig.comp_score !== undefined ? String(sig.comp_score) : \"\", // V: comp_score\n  \"\",                                                                            // W: telegram_message_id (filled at 12:30 HKT)\n  \"\",                                                                            // X: auto_reason_code\n  \"\"                                                                             // Y: ev_score\n];\n\nconst logRow = [\n  sig.hkt_now,\n  sig.trigger_source,\n  \"GATE2_STAGE_SIGNAL\",\n  sig.signal_id,\n  \"Staged \" + sig.ticker + \" \" + sig.side + \" \" + sig.qty + \" @ ref $\" + Number(sig.ref_close).toFixed(2) + \" [\" + badge + \"] for \" + targetUsOpenDate + \" 12:30 HKT lunch window\",\n  banner + \" 已將 \" + sig.ticker + \" 排隊至 daily_orders（target_us_open_date=\" + targetUsOpenDate + \"），將於 12:30–14:00 HKT 推送午間決策卡。\",\n  \"NONE\",\n  \"account_state, candidate_pool, daily_orders, grok_activity_log\",\n  \"FALSE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    signal_id: sig.signal_id,\n    badge,\n    banner,\n    target_us_open_date: targetUsOpenDate,\n    order_append_body: { values: [orderRow] },\n    log_append_body: { values: [logRow] }\n  }\n}];"
       }
     },
     {
@@ -450,7 +450,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q:append?valueInputOption=USER_ENTERED",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Y:append?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -464,50 +464,6 @@
         "googleSheetsOAuth2Api": {
           "id": "REPLACE_CREDENTIAL_ID",
           "name": "googleSheetsOAuth2Api"
-        }
-      }
-    },
-    {
-      "id": "w1-send-card",
-      "name": "Send Risk Card Telegram",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        3660,
-        160
-      ],
-      "parameters": {
-        "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "={{ $('Apply Deterministic Badge Floor & Format Card').item.json.tg_text }}",
-        "replyMarkup": "inlineKeyboard",
-        "inlineKeyboard": {
-          "rows": [
-            {
-              "row": {
-                "buttons": [
-                  {
-                    "text": "✅ 批准落單",
-                    "additionalFields": {
-                      "callback_data": "={{ 'g2_ap:' + $('Apply Deterministic Badge Floor & Format Card').item.json.signal_id }}"
-                    }
-                  },
-                  {
-                    "text": "❌ 拒絕",
-                    "additionalFields": {
-                      "callback_data": "={{ 'g2_rj:' + $('Apply Deterministic Badge Floor & Format Card').item.json.signal_id }}"
-                    }
-                  }
-                ]
-              }
-            }
-          ]
-        },
-        "additionalFields": {}
-      },
-      "credentials": {
-        "telegramApi": {
-          "id": "REPLACE_CREDENTIAL_ID",
-          "name": "telegramApi"
         }
       }
     },
@@ -827,6 +783,11 @@
             "index": 0
           },
           {
+            "node": "Format EOD Pulse Card",
+            "type": "main",
+            "index": 0
+          },
+          {
             "node": "Gate 3: Read Sheet State",
             "type": "main",
             "index": 0
@@ -843,13 +804,7 @@
             "index": 0
           }
         ],
-        [
-          {
-            "node": "Format EOD Pulse Card",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     },
     "Format EOD Pulse Card": {
@@ -941,17 +896,6 @@
       ]
     },
     "Append to daily_orders": {
-      "main": [
-        [
-          {
-            "node": "Send Risk Card Telegram",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send Risk Card Telegram": {
       "main": [
         [
           {
@@ -1077,8 +1021,8 @@
   "meta": null,
   "nodeGroups": [],
   "pinData": null,
-  "activeVersionId": "39b40fb8-97e0-485c-b1f6-c11697bea7d0",
-  "versionCounter": 3,
+  "activeVersionId": "c13b7a32-f32c-44ec-b59b-51e6a5a1f173",
+  "versionCounter": 4,
   "triggerCount": 2,
   "sourceWorkflowId": null,
   "tags": [],
