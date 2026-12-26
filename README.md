@@ -38,7 +38,7 @@ book-b-trading-factory/
 │   ├── test_gate1_graph.py          # Pytest suite: 96-stock bijection, anti-time-travel, Rules A/B
 │   └── test_gate3_readiness.py      # Pytest suite: Gate-3 readiness thresholds & circuit breaker
 ├── workflows/
-│   ├── 01_book_b_post_close_scan_and_risk_cards.json       # n8n Workflow 1 (23 nodes, sanitized)
+│   ├── 01_book_b_post_close_scan_and_risk_cards.json       # n8n Workflow 1 (32 nodes, sanitized)
 │   ├── 02_book_b_telegram_approval_and_drift_audit.json    # n8n Workflow 2 (28 nodes, sanitized)
 │   └── book_b_n8n_workflows_sanitized.json                 # Combined sanitized workflow bundle
 ├── docs/
