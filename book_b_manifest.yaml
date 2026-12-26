@@ -16,14 +16,16 @@ architecture_boundaries:
       - "engine/economic_graph.json"
       - "engine/gate1_ab_backtest.py"
       - "engine/gate2_daily_scan.py"
+      - "engine/gate2_auto_decider.py"
       - "engine/gate3_readiness_service.py"
+      - "engine/export_homework_snapshot.py"
     authority: "Full control over indicators, NetworkX Rules A/B, share sizing, stops, and Gate-3 eligibility booleans"
   bounded_ai_runtime:
     search_provider: "Tavily Search API (72h news + 5-day earnings window across candidate and 1-hop neighbors)"
     llm_provider: "Ollama Cloud API (https://ollama.com/api/chat, OLLAMA_API_KEY, temperature=0.1)"
     authority: "Read-only 3-tier risk badge (GREEN/YELLOW/RED) + daily Gate-3 readiness narrative; no authority over qty, price, stops, or paper_only lock"
   orchestration_and_execution:
-    scheduler: "n8n (workflows/01_book_b_post_close_scan_and_risk_cards.json & 02_book_b_telegram_approval_and_drift_audit.json)"
+    scheduler: "n8n 3-workflow runtime (95 nodes: 01 post-close scan [31], 02 Telegram approval & T+1 drift [28], 03 HKT 12:30-14:00 lunchtime EV fallback & Jan 8 snapshot [36])"
     state_ledger: "5-Tab Google Sheets (account_state, universe_pool, candidate_pool, daily_orders, grok_activity_log)"
     human_gate: "Telegram Bot inline callback approval ([Approve] / [Reject])"
     broker: "Alpaca Paper API (https://paper-api.alpaca.markets, SGOV treated strictly as liquid cash-sweep)"
