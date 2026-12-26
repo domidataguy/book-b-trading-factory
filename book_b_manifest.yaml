@@ -1,0 +1,76 @@
+schema_version: "1.2"
+project:
+  name: "Book B — 96-Stock Deterministic Trading Factory"
+  strategy_id: "V1_2_Graph_Orthogonal_6Slot"
+  paradigm: "build_time_vibe_coding_deterministic_runtime"
+  compatible_builders:
+    - "Grok Build"
+    - "Google Antigravity"
+    - "OpenCode / Cursor"
+
+architecture_boundaries:
+  deterministic_math_engine:
+    language: "Python >=3.11"
+    libraries: ["numpy", "pandas", "networkx", "requests", "pytest"]
+    modules:
+      - "engine/economic_graph.json"
+      - "engine/gate1_ab_backtest.py"
+      - "engine/gate2_daily_scan.py"
+      - "engine/gate3_readiness_service.py"
+    authority: "Full control over indicators, NetworkX Rules A/B, share sizing, stops, and Gate-3 eligibility booleans"
+  bounded_ai_runtime:
+    search_provider: "Tavily Search API (72h news + 5-day earnings window across candidate and 1-hop neighbors)"
+    llm_provider: "Ollama Cloud API (https://ollama.com/api/chat, OLLAMA_API_KEY, temperature=0.1)"
+    authority: "Read-only 3-tier risk badge (GREEN/YELLOW/RED) + daily Gate-3 readiness narrative; no authority over qty, price, stops, or paper_only lock"
+  orchestration_and_execution:
+    scheduler: "n8n (workflows/01_book_b_post_close_scan_and_risk_cards.json & 02_book_b_telegram_approval_and_drift_audit.json)"
+    state_ledger: "5-Tab Google Sheets (account_state, universe_pool, candidate_pool, daily_orders, grok_activity_log)"
+    human_gate: "Telegram Bot inline callback approval ([Approve] / [Reject])"
+    broker: "Alpaca Paper API (https://paper-api.alpaca.markets, SGOV treated strictly as liquid cash-sweep)"
+
+strategy_rules:
+  universe_size: 96
+  regime_filter: "QQQ_Close >= 0.99 * QQQ_SMA50"
+  weekly_leaders: "W-FRI Top-12 by 0.55 * pct_rank(RS20) + 0.45 * pct_rank(RS60) with Close >= 0.97 * SMA50"
+  entry_trigger: "EMA20 pullback resumption (T-close signal -> T+1 DAY LIMIT execution)"
+  sizing_and_exits:
+    risk_per_trade_pct: 0.75
+    max_single_position_pct: 15.0
+    atr_stop_mult: 2.2
+    stop_clamp_pct: [2.0, 8.0]
+    profit_trim_50pct_gain: 9.0
+    untrimmed_exit: "Close < stop OR Close < SMA50"
+    trimmed_runner_exit: "Close < breakeven_stop OR Close < EMA20"
+  economic_graph_topology:
+    rule_a_same_chain_cap: 2
+    rule_a_count_trimmed_runners: true
+    rule_b_orthogonal_slots: [5, 6]
+    rule_b_min_shortest_path_hops_exclusive: 2
+    rule_b_max_projected_gross_exposure_pct: 90.0
+    min_cash_reserve_pct:
+      base_slots_1_4: 2.0
+      orthogonal_slots_5_6: 10.0
+
+gate1_verified_benchmarks:
+  window_full_10y: "2017-01-03..2026-12-17"
+  window_out_of_sample: "2022-01-03..2026-12-17"
+  assumptions: "$50,000 initial capital, 15 bps one-way cost, 3.0% cash-sweep yield above 30% NLV buffer, cleaned 2026 listed_only 96-stock dataset"
+  oos_cagr_pct: 14.91
+  oos_max_dd_pct: -16.45
+  oos_max_dd_cap_pct: -16.50
+  oos_sharpe: 0.80
+  oos_profit_factor: 1.61
+  end_nlv_usd: 217610.04
+
+gate3_real_money_promotion_contract:
+  evaluator_script: "engine/gate3_readiness_service.py"
+  daily_llm_reporter: "Ollama Cloud (OLLAMA_API_KEY)"
+  hard_deterministic_thresholds:
+    min_paper_trading_days: 63
+    min_closed_equity_trades: 20
+    min_orthogonal_5_6_trades: 6
+    min_profit_factor: 1.20
+    max_mean_slippage_bps: 15.0
+    max_paper_drawdown_cap_pct: 8.0
+    max_operational_errors: 0
+  unlock_action: "Requires all 6 boolean gates TRUE plus explicit human operator sign-off to switch paper_only -> live_broker_config"
