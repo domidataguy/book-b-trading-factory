@@ -1,0 +1,811 @@
+{
+  "name": "Book B Gate 2 — Post-Close Scan & Tiered Risk Cards",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "w1-sched-reg",
+      "name": "Schedule Regular Close (16:20 ET)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "20 16 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "w1-sched-early",
+      "name": "Schedule Early Close (13:20 ET Dec 24)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "20 13 24 12 *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "w1-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "w1-build-cmd",
+      "name": "Build Scan Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const inp = $input.first()?.json || {};\nconst asOf = typeof inp.as_of === \"string\" && /^\\d{4}-\\d{2}-\\d{2}$/.test(inp.as_of.trim()) ? inp.as_of.trim() : \"\";\nconst forceRun = Boolean(inp.force_run);\nconst triggerSource = asOf || forceRun ? \"manual_n8n\" : \"schedule_n8n\";\nconst cmd = \"/opt/book-b/.venv/bin/python /opt/book-b/gate2_daily_scan.py --json\" + (asOf ? \" --as-of \" + asOf : \"\");\nreturn [{ json: { cmd, as_of_override: asOf, force_run: forceRun, trigger_source: triggerSource } }];"
+      }
+    },
+    {
+      "id": "w1-ssh-scan",
+      "name": "SSH Deterministic Scan",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        500,
+        200
+      ],
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "={{ $json.cmd }}"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Book B Engine SSH"
+        }
+      }
+    },
+    {
+      "id": "w1-read-acct",
+      "name": "Read Current account_state!A2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/account_state!A2:L2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w1-parse-guard",
+      "name": "Parse Scan & Idempotency Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const sshOut = $('SSH Deterministic Scan').first().json;\nconst rawStdout = String(sshOut.stdout || \"\").trim();\nconst jsonStart = rawStdout.indexOf(\"{\");\nif (jsonStart < 0) {\n  throw new Error(\"gate2_daily_scan.py did not return JSON stdout: \" + rawStdout.slice(0, 400));\n}\nconst scan = JSON.parse(rawStdout.slice(jsonStart));\nconst sheetResp = $input.first()?.json || {};\nconst prevRow = (sheetResp.values && sheetResp.values[0]) || [];\nconst prevAsOf = String(prevRow[0] || \"\").trim();\nconst prevQqqEma20 = prevRow[4] || \"\";\nconst prevBreadth = prevRow[7] || \"\";\nconst prevBreadthDelta = prevRow[8] || \"\";\n\nconst meta = $('Build Scan Command').first().json;\nconst forceRun = Boolean(meta.force_run);\nconst asOf = String(scan.as_of || \"\").trim();\n\nconst nyseHolidays = new Set([\n  \"2026-12-25\",\n  \"2027-01-01\", \"2027-01-18\", \"2027-02-15\", \"2027-03-26\",\n  \"2027-05-31\", \"2027-06-18\", \"2027-07-05\", \"2027-09-06\",\n  \"2027-11-25\", \"2027-12-24\"\n]);\n\nfunction nextTradingDate(dateStr) {\n  const parts = dateStr.split(\"-\").map(Number);\n  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));\n  for (let i = 0; i < 14; i++) {\n    d.setUTCDate(d.getUTCDate() + 1);\n    const dow = d.getUTCDay();\n    const s = d.toISOString().slice(0, 10);\n    if (dow !== 0 && dow !== 6 && !nyseHolidays.has(s)) return s;\n  }\n  return dateStr;\n}\n\nfunction nowHktString() {\n  const d = new Date(Date.now() + 8 * 3600 * 1000);\n  return d.toISOString().replace(\"T\", \" \").slice(0, 19);\n}\n\nconst hktNow = nowHktString();\nconst noNewBar = !asOf || Boolean(scan.skip_reason);\nconst alreadyRan = Boolean(asOf && prevAsOf && asOf === prevAsOf);\nconst shouldSkip = !forceRun && (noNewBar || alreadyRan);\nconst skipReason = noNewBar ? \"NO_NEW_TRADING_BAR\" : (alreadyRan ? \"ALREADY_RAN_\" + asOf : \"\");\n\nconst ps = scan.portfolio_state || {};\nconst reg = scan.regime || {};\nconst acctRow = [\n  asOf,\n  Number(ps.nlv_close ?? 0).toFixed(2),\n  Number(ps.settled_cash_usd ?? 0).toFixed(2),\n  Number(reg.qqq_close ?? 0).toFixed(2),\n  prevQqqEma20,\n  Number(reg.qqq_sma50 ?? 0).toFixed(4),\n  reg.regime_green ? \"GREEN\" : \"RED\",\n  prevBreadth,\n  prevBreadthDelta,\n  \"GRAPH_V12_QQQ_99PCT_SMA50\",\n  String(ps.untrimmed_open_count ?? 0),\n  \"6\"\n];\n\n// Build A5:N20 (16 rows: SGOV + open equities + blank padding)\nconst holdingsRows = [];\nif (Number(ps.sgov_qty_held || 0) > 0) {\n  holdingsRows.push([\n    \"SGOV\",\n    \"CASH_SWEEP\",\n    String(ps.sgov_qty_held),\n    \"100.58\",\n    \"2026-12-16\",\n    \"\",\n    Number(ps.sgov_price || 0).toFixed(2),\n    \"\",\n    \"\",\n    \"\",\n    \"\",\n    \"FALSE\",\n    \"CASH_SWEEP\",\n    \"N/A\"\n  ]);\n}\nfor (const pos of (scan.open_positions || [])) {\n  holdingsRows.push([\n    String(pos.ticker || \"\"),\n    \"SAT_70\",\n    String(pos.qty ?? \"\"),\n    Number(pos.avg_entry_price ?? pos.cost_basis ?? 0).toFixed(2),\n    String(pos.entry_date || asOf),\n    \"\",\n    Number(pos.close_price ?? 0).toFixed(2),\n    Number(pos.active_stop ?? 0).toFixed(2),\n    \"\",\n    \"\",\n    \"\",\n    pos.trimmed ? \"TRUE\" : \"FALSE\",\n    String(pos.slot_tier || \"BASE_1_4\"),\n    pos.min_hops_at_entry === null || pos.min_hops_at_entry === undefined ? \"INF\" : String(pos.min_hops_at_entry)\n  ]);\n}\nwhile (holdingsRows.length < 16) {\n  holdingsRows.push(new Array(14).fill(\"\"));\n}\n\n// Build candidate_pool!A2:Q13 (12 rows)\nconst candRows = [];\nfor (const l of (scan.top12_leaders || []).slice(0, 12)) {\n  const pb = Boolean(l.pb_signal_as_of);\n  candRows.push([\n    String(l.ticker || \"\"),\n    \"Graph V1.2 Top-12\",\n    Number(l.close_as_of ?? l.close_at_rebal ?? 0).toFixed(2),\n    \"TRUE\",\n    \"FALSE\",\n    \"NONE\",\n    \"FALSE\",\n    pb ? \"TRUE\" : \"FALSE\",\n    \"W-FRI \" + String(scan.top12_rebalance_date || \"\") + \" Rank #\" + String(l.rank || \"\") + \" | RS20=\" + Number(l.rs20_as_of ?? 0).toFixed(4),\n    (Number(l.comp_score ?? 0) * 100).toFixed(2),\n    Number(l.rs20_as_of ?? l.rs20_at_rebal ?? 0).toFixed(4),\n    Number(l.rs60_at_rebal ?? 0).toFixed(4),\n    \"\",\n    Number(l.sma50_at_rebal ?? 0).toFixed(2),\n    \"\",\n    pb ? \"TRUE\" : \"FALSE\",\n    \"\"\n  ]);\n}\nwhile (candRows.length < 12) {\n  candRows.push(new Array(17).fill(\"\"));\n}\n\nconst sheetBatchBody = {\n  valueInputOption: \"USER_ENTERED\",\n  data: [\n    { range: \"account_state!A2:L2\", values: [acctRow] },\n    { range: \"account_state!A5:N20\", values: holdingsRows },\n    { range: \"candidate_pool!A2:Q13\", values: candRows }\n  ]\n};\n\nconst skipLogBody = {\n  values: [[\n    hktNow,\n    meta.trigger_source || \"schedule_n8n\",\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Skip (\" + skipReason + \"): as_of=\" + asOf + \", prev=\" + prevAsOf,\n    \"美股假期或今日（\" + asOf + \"）已掃描，跳過重複執行。\",\n    \"NONE\",\n    \"grok_activity_log\",\n    \"FALSE\",\n    \"SKIP_HOLIDAY_OR_ALREADY_RAN\"\n  ]]\n};\n\nreturn [{\n  json: {\n    should_skip: shouldSkip,\n    skip_reason: skipReason,\n    as_of: asOf,\n    valid_for_date: asOf ? nextTradingDate(asOf) : \"\",\n    hkt_now: hktNow,\n    trigger_source: meta.trigger_source || \"schedule_n8n\",\n    has_signals: Array.isArray(scan.staged_signals) && scan.staged_signals.length > 0,\n    scan,\n    sheet_batch_body: sheetBatchBody,\n    skip_log_body: skipLogBody\n  }\n}];"
+      }
+    },
+    {
+      "id": "w1-if-skip",
+      "name": "If Skip Holiday / Already Ran",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1220,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "skip-cond",
+              "leftValue": "={{ $json.should_skip }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "w1-log-skip",
+      "name": "Log Skip to grok_activity_log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.skip_log_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w1-sync-sheets",
+      "name": "Sync account_state & candidate_pool",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.sheet_batch_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w1-if-signals",
+      "name": "If Has Staged Signals",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1720,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sig-cond",
+              "leftValue": "={{ $('Parse Scan & Idempotency Guard').first().json.has_signals }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "w1-eod-fmt",
+      "name": "Format EOD Pulse Card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        440
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst reg = scan.regime || {};\nconst ps = scan.portfolio_state || {};\nconst leaders = scan.top12_leaders || [];\nconst blocked = scan.blocked_candidates || [];\nconst openPos = scan.open_positions || [];\n\nconst pbWatch = leaders.filter(l => l.pb_signal_as_of).map(l => l.ticker);\nconst top5 = leaders.slice(0, 5).map(l => \"#\" + l.rank + \" \" + l.ticker + \" ($\" + Number(l.close_as_of).toFixed(2) + \")\").join(\", \");\n\nconst volAlerts = [];\nfor (const p of openPos) {\n  const atr = Number(p.atr14 || 0);\n  const move = Math.abs(Number(p.day_move || 0));\n  if (atr > 0 && move >= 1.8 * atr) {\n    const icon = move >= 2.5 * atr ? \"🔴\" : \"🟡\";\n    volAlerts.push(icon + \" \" + p.ticker + \" 單日波幅 \" + (move / atr).toFixed(2) + \"x ATR(14)\");\n  }\n}\n\nconst lines = [\n  \"📊 Book B Gate 2 收市脈搏 (\" + ctx.as_of + \" US Close)\",\n  \"• 大市 Regime：\" + (reg.regime_green ? \"🟢 GREEN\" : \"🔴 RED\") + \" (QQQ $\" + Number(reg.qqq_close || 0).toFixed(2) + \" vs 99% SMA50 $\" + Number(reg.qqq_threshold_99pct || 0).toFixed(2) + \")\",\n  \"• 帳戶 NLV：$\" + Number(ps.nlv_close || 0).toFixed(2) + \" | 現金 $\" + Number(ps.settled_cash_usd || 0).toFixed(2) + \" | SGOV \" + (ps.sgov_qty_held || 0) + \" 股 ($\" + Number(ps.sgov_market_value || 0).toFixed(2) + \")\",\n  \"• 持倉槽位：\" + (ps.untrimmed_open_count || 0) + \"/6 (Graph V1.2 Base 4 + Orthogonal 2)\",\n  \"• Top-12 領袖（Rebal \" + (scan.top12_rebalance_date || \"\") + \"）：\" + top5,\n  \"• Pullback 觀察：\" + (pbWatch.length ? pbWatch.join(\", \") : \"無符合回調訊號\"),\n  \"• Rule A/B 攔截：\" + (blocked.length ? blocked.map(b => b.ticker + \"(\" + b.reason_code + \")\").join(\", \") : \"無\"),\n  \"• 持倉波幅警示（>=1.8x ATR14）：\" + (volAlerts.length ? volAlerts.join(\"；\") : \"無\"),\n  \"• 今日新訊號：0（已同步 account_state 與 candidate_pool，冇落單）\"\n];\n\nconst logBody = {\n  values: [[\n    ctx.hkt_now,\n    ctx.trigger_source,\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Synced account_state & candidate_pool for \" + ctx.as_of + \"; 0 staged signals; sent EOD pulse\",\n    \"收市掃描完成（\" + ctx.as_of + \"），大市 \" + (reg.regime_green ? \"GREEN\" : \"RED\") + \"，NLV $\" + Number(ps.nlv_close || 0).toFixed(2) + \"，今日冇新訊號，冇落單。\",\n    \"NONE\",\n    \"account_state, candidate_pool, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{ json: { tg_text: lines.join(\"\\n\"), log_body: logBody } }];"
+      }
+    },
+    {
+      "id": "w1-eod-tg",
+      "name": "Send EOD Pulse Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2220,
+        440
+      ],
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.tg_text }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Telegram Book B"
+        }
+      },
+      "webhookId": "REPLACE_ON_IMPORT"
+    },
+    {
+      "id": "w1-eod-log",
+      "name": "Log EOD Pulse to grok_activity_log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2460,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Format EOD Pulse Card').first().json.log_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w1-expand-sig",
+      "name": "Expand Staged Signals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst signals = scan.staged_signals || [];\nconst dateCompact = String(ctx.as_of || \"\").replace(/-/g, \"\");\n\nreturn signals.map((sig, idx) => {\n  const seq = String(idx + 1).padStart(2, \"0\");\n  const signalId = dateCompact + \"-B-\" + seq;\n  const side = String(sig.action || \"BUY\").toUpperCase();\n  const refClose = Number(sig.ref_close || 0);\n  const limitPrice = side === \"BUY\"\n    ? Math.round(refClose * 1.005 * 100) / 100\n    : Math.round(refClose * 0.995 * 100) / 100;\n  const nbCtx = sig.neighbor_context_1hop || {};\n  const commNeighbors = Array.isArray(nbCtx.commercial_neighbors)\n    ? nbCtx.commercial_neighbors.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || x.peer || JSON.stringify(x)))\n    : (Array.isArray(nbCtx) ? nbCtx.slice(0, 3).map(x => typeof x === \"string\" ? x : (x.ticker || \"\")) : []);\n  const tickersForEarnings = [sig.ticker, ...commNeighbors].filter(Boolean).join(\" \");\n  return {\n    json: {\n      signal_id: signalId,\n      as_of: ctx.as_of,\n      valid_for_date: ctx.valid_for_date,\n      hkt_now: ctx.hkt_now,\n      trigger_source: ctx.trigger_source,\n      ticker: String(sig.ticker),\n      side,\n      qty: Number(sig.qty),\n      ref_close: refClose,\n      limit_price: limitPrice,\n      stop_ref: sig.stop_px !== undefined && sig.stop_px !== null ? Number(sig.stop_px) : \"\",\n      atr14: Number(sig.atr14 || 0),\n      day_move: Number(sig.day_move || 0),\n      slot_tier: String(sig.slot_tier || \"BASE_1_4\"),\n      min_hops: sig.min_hops_to_holdings === null || sig.min_hops_to_holdings === undefined ? \"INF\" : String(sig.min_hops_to_holdings),\n      graph_reason_code: String(sig.reason_code || \"RULE_A_PASS\"),\n      commercial_neighbors: commNeighbors,\n      tavily_earnings_query: tickersForEarnings + \" upcoming earnings date next 5 trading days\",\n      tavily_news_query: sig.ticker + \" stock guidance cut regulatory probe halt news last 72 hours\"\n    }\n  };\n});"
+      }
+    },
+    {
+      "id": "w1-tavily-earn",
+      "name": "Tavily Earnings Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [
+        2220,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $json.tavily_earnings_query, days: 3, search_depth: 'basic', max_results: 5 }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Tavily Book B (Bearer)"
+        }
+      }
+    },
+    {
+      "id": "w1-tavily-news",
+      "name": "Tavily News Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [
+        2460,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $('Expand Staged Signals').item.json.tavily_news_query, days: 3, search_depth: 'basic', max_results: 5 }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Tavily Book B (Bearer)"
+        }
+      }
+    },
+    {
+      "id": "w1-ollama-prep",
+      "name": "Build Ollama Risk Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst earnRes = $('Tavily Earnings Search').item.json || {};\nconst newsRes = $('Tavily News Search').item.json || {};\n\nconst earnSnippets = (earnRes.results || []).slice(0, 4).map(r => \"- \" + (r.title || \"\") + \": \" + String(r.content || \"\").slice(0, 260)).join(\"\\n\") || \"(no results)\";\nconst newsSnippets = (newsRes.results || []).slice(0, 4).map(r => \"- \" + (r.title || \"\") + \": \" + String(r.content || \"\").slice(0, 260)).join(\"\\n\") || \"(no results)\";\n\nconst systemPrompt = \"You are a strict read-only equity risk classifier for Book B Gate 2. Output ONLY valid JSON with keys: risk_badge ('RED'|'YELLOW'|'GREEN'), earnings_within_5d (boolean), note_zh_hk (concise 2-line Hong Kong Cantonese risk note). Rules: RED if candidate or core 1-hop neighbor reports earnings within 5 US trading days OR active guidance cut / regulatory probe / trading halt; YELLOW if slot_tier is ORTHOGONAL_5_6 OR major 1-hop 72h news without earnings collision OR 1-day move >= 1.5x ATR14; GREEN if BASE_1_4 with no 5-day earnings collision and clean 72h news. Never suggest changing qty, limit_price, stop_ref, slot_tier, or min_hops.\";\n\nconst userPrompt = [\n  \"As-of date: \" + sig.as_of,\n  \"Ticker: \" + sig.ticker + \" (\" + sig.side + \", slot_tier=\" + sig.slot_tier + \", min_hops=\" + sig.min_hops + \")\",\n  \"1-hop commercial neighbors: \" + (sig.commercial_neighbors.join(\", \") || \"None\"),\n  \"Earnings search results:\\n\" + earnSnippets,\n  \"72h news search results:\\n\" + newsSnippets\n].join(\"\\n\\n\");\n\nreturn [{\n  json: {\n    ...sig,\n    ollama_body: {\n      model: \"deepseek-v4.1-flash\",\n      temperature: 0.1,\n      stream: false,\n      format: \"json\",\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: userPrompt }\n      ]\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "w1-ollama-call",
+      "name": "Ollama Cloud Risk Classifier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [
+        2940,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ollama.com/api/chat",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.ollama_body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Ollama Cloud Book B"
+        }
+      }
+    },
+    {
+      "id": "w1-badge-floor",
+      "name": "Apply Deterministic Badge Floor & Format Card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3180,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst llmResp = $input.item.json || {};\nlet parsed = { risk_badge: \"YELLOW\", earnings_within_5d: false, note_zh_hk: \"未能完成自動新聞分類，請人手覆核業績日期同 72 小時新聞。\" };\ntry {\n  const raw = (llmResp.message && llmResp.message.content) || llmResp.response || \"\";\n  if (raw) {\n    const obj = JSON.parse(raw);\n    parsed = {\n      risk_badge: String(obj.risk_badge || \"YELLOW\").toUpperCase(),\n      earnings_within_5d: Boolean(obj.earnings_within_5d),\n      note_zh_hk: String(obj.note_zh_hk || parsed.note_zh_hk).trim()\n    };\n  }\n} catch (e) {}\n\n// Deterministic floor (LLM can never downgrade risk or alter qty/limit_price/stop_ref/slot_tier/min_hops)\nlet badge = parsed.risk_badge;\nif (![\"RED\", \"YELLOW\", \"GREEN\"].includes(badge)) badge = \"YELLOW\";\n\nif (parsed.earnings_within_5d) {\n  badge = \"RED\";\n} else if (badge === \"GREEN\") {\n  const bigMove = sig.atr14 > 0 && Math.abs(sig.day_move || 0) >= 1.5 * sig.atr14;\n  if (sig.slot_tier === \"ORTHOGONAL_5_6\" || bigMove) {\n    badge = \"YELLOW\";\n  }\n}\n\nconst bannerMap = {\n  RED: \"🔴 [裂口高危預警：建議拒絕]\",\n  YELLOW: \"🟡 [留意鏈上動態：審慎覆核]\",\n  GREEN: \"🟢 [標準合規訊號：正常執行]\"\n};\nconst banner = bannerMap[badge];\nconst reasonZhHk = banner + \" \" + parsed.note_zh_hk;\n\nconst neighborsStr = (sig.commercial_neighbors && sig.commercial_neighbors.length)\n  ? sig.commercial_neighbors.join(\", \")\n  : \"無 (N/A)\";\n\nconst tgText = [\n  banner,\n  \"Signal ID: \" + sig.signal_id,\n  \"股票: \" + sig.ticker + \" | 方向: \" + sig.side + \" | 數量: \" + sig.qty + \" 股\",\n  \"DAY LIMIT: $\" + Number(sig.limit_price).toFixed(2) + \" (ref $\" + Number(sig.ref_close).toFixed(2) + \") | 止蝕參考: $\" + (sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"N/A\"),\n  \"Slot Tier: \" + sig.slot_tier + \" | min_hops: \" + sig.min_hops + \" | Code: \" + sig.graph_reason_code,\n  \"1-hop 商業鄰居已查: \" + neighborsStr,\n  \"有效交易日: \" + sig.valid_for_date,\n  \"風險備註: \" + parsed.note_zh_hk\n].join(\"\\n\");\n\n// daily_orders!A:Q (17 columns)\nconst orderRow = [\n  sig.signal_id,\n  sig.hkt_now.slice(0, 16),\n  sig.valid_for_date,\n  \"B\",\n  \"SAT_70\",\n  sig.ticker,\n  sig.side,\n  String(sig.qty),\n  \"LIMIT\",\n  Number(sig.limit_price).toFixed(2),\n  sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"\",\n  reasonZhHk,\n  \"PENDING_APPROVAL\",\n  \"\",\n  sig.slot_tier,\n  sig.min_hops,\n  sig.graph_reason_code\n];\n\nconst logRow = [\n  sig.hkt_now,\n  sig.trigger_source,\n  \"GATE2_STAGE_SIGNAL\",\n  sig.signal_id,\n  \"Staged \" + sig.ticker + \" \" + sig.side + \" \" + sig.qty + \" @ $\" + Number(sig.limit_price).toFixed(2) + \" [\" + badge + \"]\",\n  banner + \" 已推送 \" + sig.ticker + \" 審批卡至 Telegram，等待 Dominic 撳掣。\",\n  \"NONE\",\n  \"account_state, candidate_pool, daily_orders, grok_activity_log\",\n  \"TRUE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    signal_id: sig.signal_id,\n    badge,\n    banner,\n    tg_text: tgText,\n    order_append_body: { values: [orderRow] },\n    log_append_body: { values: [logRow] }\n  }\n}];"
+      }
+    },
+    {
+      "id": "w1-append-order",
+      "name": "Append to daily_orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3420,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!A:Q:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.order_append_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w1-send-card",
+      "name": "Send Risk Card Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3660,
+        160
+      ],
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $('Apply Deterministic Badge Floor & Format Card').item.json.tg_text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ 批准落單",
+                    "additionalFields": {
+                      "callback_data": "={{ 'g2_ap:' + $('Apply Deterministic Badge Floor & Format Card').item.json.signal_id }}"
+                    }
+                  },
+                  {
+                    "text": "❌ 拒絕",
+                    "additionalFields": {
+                      "callback_data": "={{ 'g2_rj:' + $('Apply Deterministic Badge Floor & Format Card').item.json.signal_id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Telegram Book B"
+        }
+      },
+      "webhookId": "REPLACE_ON_IMPORT"
+    },
+    {
+      "id": "w1-log-sig",
+      "name": "Log Signals to grok_activity_log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3900,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Apply Deterministic Badge Floor & Format Card').item.json.log_append_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Regular Close (16:20 ET)": {
+      "main": [
+        [
+          {
+            "node": "Build Scan Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Early Close (13:20 ET Dec 24)": {
+      "main": [
+        [
+          {
+            "node": "Build Scan Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Build Scan Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Scan Command": {
+      "main": [
+        [
+          {
+            "node": "SSH Deterministic Scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SSH Deterministic Scan": {
+      "main": [
+        [
+          {
+            "node": "Read Current account_state!A2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Current account_state!A2": {
+      "main": [
+        [
+          {
+            "node": "Parse Scan & Idempotency Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Scan & Idempotency Guard": {
+      "main": [
+        [
+          {
+            "node": "If Skip Holiday / Already Ran",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Skip Holiday / Already Ran": {
+      "main": [
+        [
+          {
+            "node": "Log Skip to grok_activity_log",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sync account_state & candidate_pool",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync account_state & candidate_pool": {
+      "main": [
+        [
+          {
+            "node": "If Has Staged Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Has Staged Signals": {
+      "main": [
+        [
+          {
+            "node": "Expand Staged Signals",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format EOD Pulse Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format EOD Pulse Card": {
+      "main": [
+        [
+          {
+            "node": "Send EOD Pulse Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send EOD Pulse Telegram": {
+      "main": [
+        [
+          {
+            "node": "Log EOD Pulse to grok_activity_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Staged Signals": {
+      "main": [
+        [
+          {
+            "node": "Tavily Earnings Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tavily Earnings Search": {
+      "main": [
+        [
+          {
+            "node": "Tavily News Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tavily News Search": {
+      "main": [
+        [
+          {
+            "node": "Build Ollama Risk Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Ollama Risk Prompt": {
+      "main": [
+        [
+          {
+            "node": "Ollama Cloud Risk Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama Cloud Risk Classifier": {
+      "main": [
+        [
+          {
+            "node": "Apply Deterministic Badge Floor & Format Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Deterministic Badge Floor & Format Card": {
+      "main": [
+        [
+          {
+            "node": "Append to daily_orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to daily_orders": {
+      "main": [
+        [
+          {
+            "node": "Send Risk Card Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Risk Card Telegram": {
+      "main": [
+        [
+          {
+            "node": "Log Signals to grok_activity_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/New_York",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Schedule Regular Close (16:20 ET)": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Schedule Early Close (13:20 ET Dec 24)": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "activeVersionId": "a9aab7f5-301d-4ca1-9a29-d122d6ff9732",
+  "versionCounter": 1,
+  "sourceWorkflowId": null,
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

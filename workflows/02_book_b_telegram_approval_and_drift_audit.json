@@ -1,0 +1,1107 @@
+{
+  "name": "Book B Gate 2 — Telegram Approval Gate & T+1 Drift Audit",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "w2-tg-trig",
+      "name": "Telegram Callback Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Telegram Book B"
+        }
+      },
+      "webhookId": "REPLACE_ON_IMPORT"
+    },
+    {
+      "id": "w2-ans-cb",
+      "name": "Answer Callback Query",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "continueOnFail": true,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callback_query.id }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Telegram Book B"
+        }
+      },
+      "webhookId": "REPLACE_ON_IMPORT"
+    },
+    {
+      "id": "w2-read-orders",
+      "name": "Read daily_orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!A:Q",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-auth-match",
+      "name": "Authorize & Match Signal Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const trig = $('Telegram Callback Trigger').first().json;\nconst cb = trig.callback_query || {};\nconst fromId = Number(cb.from && cb.from.id);\nconst data = String(cb.data || \"\").trim();\nconst chatId = String((cb.message && cb.message.chat && cb.message.chat.id) || \"YOUR_TELEGRAM_CHAT_ID\");\nconst messageId = Number((cb.message && cb.message.message_id) || 0);\nconst origText = String((cb.message && cb.message.text) || \"\");\n\nfunction nowHktString() {\n  const d = new Date(Date.now() + 8 * 3600 * 1000);\n  return d.toISOString().replace(\"T\", \" \").slice(0, 19);\n}\nfunction todayEtString() {\n  return new Intl.DateTimeFormat(\"en-CA\", { timeZone: \"America/New_York\", year: \"numeric\", month: \"2-digit\", day: \"2-digit\" }).format(new Date());\n}\n\nconst hktNow = nowHktString();\nconst todayEt = todayEtString();\nconst m = data.match(/^(g2_ap|g2_rj):([A-Za-z0-9_-]+)$/);\n\nif (fromId !== YOUR_TELEGRAM_CHAT_ID || !m) {\n  return [{ json: { route: \"IGNORE\", reason: \"UNAUTHORIZED_OR_BAD_CALLBACK\" } }];\n}\n\nconst action = m[1];\nconst signalId = m[2];\nconst rows = ($input.first().json && $input.first().json.values) || [];\nlet rowNum = -1;\nlet row = null;\nfor (let i = 1; i < rows.length; i++) {\n  if (String(rows[i][0] || \"\").trim() === signalId) {\n    rowNum = i + 1; // 1-based sheet row\n    row = rows[i];\n  }\n}\n\nif (!row) {\n  return [{ json: { route: \"IGNORE\", reason: \"SIGNAL_NOT_FOUND\", signal_id: signalId } }];\n}\n\nconst validForDate = String(row[2] || \"\").trim();\nconst ticker = String(row[5] || \"\").trim();\nconst side = String(row[6] || \"BUY\").trim().toUpperCase();\nconst qty = Math.floor(Number(row[7] || 0));\nconst limitPrice = Number(row[9] || 0);\nconst status = String(row[12] || \"\").trim();\nconst prevExecNote = String(row[13] || \"\").trim();\n\nif (status !== \"PENDING_APPROVAL\") {\n  return [{ json: { route: \"IGNORE\", reason: \"NOT_PENDING_\" + status, signal_id: signalId } }];\n}\nif (validForDate && todayEt > validForDate) {\n  return [{ json: { route: \"IGNORE\", reason: \"EXPIRED_VALID_FOR_DATE_\" + validForDate, signal_id: signalId } }];\n}\n\nconst isDryRun = signalId.includes(\"-TEST-\");\nlet route = \"IGNORE\";\nif (action === \"g2_rj\") route = \"REJECT\";\nelse if (action === \"g2_ap\" && isDryRun) route = \"DRY_RUN_APPROVE\";\nelse if (action === \"g2_ap\" && !isDryRun && qty >= 1 && limitPrice > 0) route = \"LIVE_PAPER_APPROVE\";\n\nconst alpacaOrderBody = {\n  symbol: ticker,\n  qty: String(qty),\n  side: side.toLowerCase(),\n  type: \"limit\",\n  time_in_force: \"day\",\n  limit_price: limitPrice.toFixed(2),\n  client_order_id: signalId\n};\n\nreturn [{\n  json: {\n    route,\n    signal_id: signalId,\n    row_num: rowNum,\n    ticker,\n    side,\n    qty,\n    limit_price: limitPrice,\n    valid_for_date: validForDate,\n    chat_id: chatId,\n    message_id: messageId,\n    hkt_now: hktNow,\n    prev_exec_note: prevExecNote,\n    edited_reject_text: origText + \"\\n\\n❌ 已拒絕（冇落單）\",\n    edited_dryrun_text: origText + \"\\n\\n✅ [DRY-RUN] 已模擬批准（冇落單）\",\n    edited_submit_text: origText + \"\\n\\n✅ 已送出 Alpaca Paper LIMIT 單\",\n    alpaca_order_body: alpacaOrderBody\n  }\n}];"
+      }
+    },
+    {
+      "id": "w2-route",
+      "name": "Route Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-rj",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "REJECT",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "REJECT"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-dr",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "DRY_RUN_APPROVE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "DRY_RUN_APPROVE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-lp",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "LIVE_PAPER_APPROVE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LIVE_PAPER_APPROVE"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "w2-rj-sheet",
+      "name": "Mark REJECTED in daily_orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        -180
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [['REJECTED', 'REJECTED by Dominic via Telegram @ ' + $json.hkt_now]] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-rj-edit",
+      "name": "Edit Card Rejected",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1480,
+        -180
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+        "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
+        "text": "={{ $('Authorize & Match Signal Row').first().json.edited_reject_text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": []
+        },
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Telegram Book B"
+        }
+      },
+      "webhookId": "REPLACE_ON_IMPORT"
+    },
+    {
+      "id": "w2-rj-log",
+      "name": "Log Reject",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1720,
+        -180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_APPROVAL_GATE', $('Authorize & Match Signal Row').first().json.signal_id, 'Dominic rejected signal via Telegram', '❌ 已拒絕（冇落單）', 'NONE', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-dr-sheet",
+      "name": "Mark DRY_RUN_APPROVED in daily_orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [['DRY_RUN_APPROVED', 'DRY_RUN_APPROVED (ZERO broker call) @ ' + $json.hkt_now]] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-dr-edit",
+      "name": "Edit Card Dry-Run Approved",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1480,
+        0
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+        "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
+        "text": "={{ $('Authorize & Match Signal Row').first().json.edited_dryrun_text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": []
+        },
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Telegram Book B"
+        }
+      },
+      "webhookId": "REPLACE_ON_IMPORT"
+    },
+    {
+      "id": "w2-dr-log",
+      "name": "Log Dry-Run Approve",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1720,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_DRY_RUN_APPROVAL', $('Authorize & Match Signal Row').first().json.signal_id, 'Dry-run card approved (zero broker call)', '✅ [DRY-RUN] 已模擬批准（冇落單）', 'NONE', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-lp-alpaca",
+      "name": "Submit Alpaca Paper LIMIT Order",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://paper-api.alpaca.markets/v2/orders",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.alpaca_order_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Alpaca Paper Book B"
+        }
+      }
+    },
+    {
+      "id": "w2-lp-sheet",
+      "name": "Mark SUBMITTED in daily_orders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1480,
+        180
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $('Authorize & Match Signal Row').first().json.row_num }}:N{{ $('Authorize & Match Signal Row').first().json.row_num }}?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [['SUBMITTED', 'broker_order_id=' + ($json.id || '') + ' | submitted_hkt=' + $('Authorize & Match Signal Row').first().json.hkt_now]] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-lp-edit",
+      "name": "Edit Card Submitted",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1720,
+        180
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+        "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
+        "text": "={{ $('Authorize & Match Signal Row').first().json.edited_submit_text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": []
+        },
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Telegram Book B"
+        }
+      },
+      "webhookId": "REPLACE_ON_IMPORT"
+    },
+    {
+      "id": "w2-lp-log",
+      "name": "Log Paper Submit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_APPROVAL_GATE', $('Authorize & Match Signal Row').first().json.signal_id, 'Submitted Alpaca Paper DAY LIMIT order ' + ($('Submit Alpaca Paper LIMIT Order').first().json.id || ''), '✅ 已送出 Alpaca Paper LIMIT 單', 'PAPER_LIMIT_SUBMITTED', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-t1-open",
+      "name": "Schedule T+1 Open Check (09:40 ET)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        520
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "40 9 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "w2-t1-close",
+      "name": "Schedule T+1 Close Check (16:05 ET)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        700
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "5 16 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "w2-t1-read",
+      "name": "Read daily_orders for T+1 Audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        610
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!A:Q",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-t1-filter",
+      "name": "Filter SUBMITTED Orders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        610
+      ],
+      "parameters": {
+        "jsCode": "const rows = ($input.first().json && $input.first().json.values) || [];\nconst now = new Date();\nconst etParts = new Intl.DateTimeFormat(\"en-US\", {\n  timeZone: \"America/New_York\",\n  year: \"numeric\", month: \"2-digit\", day: \"2-digit\", hour: \"2-digit\", minute: \"2-digit\", hour12: false\n}).formatToParts(now);\nconst getP = (t) => (etParts.find(p => p.type === t) || {}).value || \"00\";\nconst todayEt = getP(\"year\") + \"-\" + getP(\"month\") + \"-\" + getP(\"day\");\nconst etHour = Number(getP(\"hour\"));\nconst isEodCheck = etHour >= 16;\nconst hktNow = new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace(\"T\", \" \").slice(0, 19);\n\nconst out = [];\nfor (let i = 1; i < rows.length; i++) {\n  const r = rows[i] || [];\n  const signalId = String(r[0] || \"\").trim();\n  const status = String(r[12] || \"\").trim();\n  if (status === \"SUBMITTED\" && signalId && !signalId.includes(\"-TEST-\")) {\n    out.push({\n      json: {\n        row_num: i + 1,\n        signal_id: signalId,\n        valid_for_date: String(r[2] || \"\").trim(),\n        ticker: String(r[5] || \"\").trim(),\n        side: String(r[6] || \"BUY\").trim().toUpperCase(),\n        qty: Number(r[7] || 0),\n        limit_price: Number(r[9] || 0),\n        stop_ref: Number(r[10] || 0),\n        prev_exec_note: String(r[13] || \"\").trim(),\n        slot_tier: String(r[14] || \"BASE_1_4\").trim(),\n        min_hops: String(r[15] || \"INF\").trim(),\n        today_et: todayEt,\n        is_eod_check: isEodCheck,\n        hkt_now: hktNow\n      }\n    });\n  }\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "w2-t1-alpaca",
+      "name": "Fetch Alpaca Order by client_order_id",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [
+        760,
+        610
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://paper-api.alpaca.markets/v2/orders:by_client_order_id?client_order_id={{ $json.signal_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Alpaca Paper Book B"
+        }
+      }
+    },
+    {
+      "id": "w2-t1-eval",
+      "name": "Evaluate Fill & Slippage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        610
+      ],
+      "parameters": {
+        "jsCode": "const ord = $('Filter SUBMITTED Orders').item.json;\nconst alp = $input.item.json || {};\nconst alpStatus = String(alp.status || \"\").toLowerCase();\n\nif (alpStatus === \"filled\") {\n  const fillPx = Number(alp.filled_avg_price || 0);\n  const limPx = Number(ord.limit_price || 0);\n  const rawBps = limPx > 0 ? ((fillPx - limPx) / limPx) * 10000 : 0;\n  const slipBps = ord.side === \"SELL\" ? -rawBps : rawBps;\n  const execNote = \"FILLED @ $\" + fillPx.toFixed(4) + \" | slippage_bps=\" + slipBps.toFixed(1) + \" | broker_order_id=\" + String(alp.id || \"\");\n\n  const metaUpdate = {\n    ticker: ord.ticker,\n    side: ord.side,\n    cost_basis: fillPx,\n    active_stop: ord.stop_ref > 0 ? ord.stop_ref : Math.round(fillPx * 0.95 * 100) / 100,\n    slot_tier: ord.slot_tier || \"BASE_1_4\",\n    min_hops_at_entry: ord.min_hops === \"INF\" ? null : (Number.isFinite(Number(ord.min_hops)) ? Number(ord.min_hops) : ord.min_hops),\n    entry_date: ord.today_et\n  };\n  const b64Payload = Buffer.from(JSON.stringify(metaUpdate)).toString(\"base64\");\n  const sshCmd = \"/opt/book-b/.venv/bin/python -c \\\"import json,base64,pathlib; p=pathlib.Path('/opt/book-b/state/positions_meta.json'); d=json.loads(p.read_text()) if p.exists() else {}; u=json.loads(base64.b64decode('\" + b64Payload + \"')); t=u['ticker']; (d.pop(t,None) if u['side']=='SELL' else d.__setitem__(t, {'trimmed':False,'active_stop':u['active_stop'],'cost_basis':u['cost_basis'],'slot_tier':u['slot_tier'],'min_hops_at_entry':u['min_hops_at_entry'],'entry_date':u['entry_date'],'realized_proceeds':0.0})); p.write_text(json.dumps(d,indent=2))\\\"\";\n\n  return [{\n    json: {\n      outcome: \"FILLED\",\n      row_num: ord.row_num,\n      signal_id: ord.signal_id,\n      ticker: ord.ticker,\n      side: ord.side,\n      qty: ord.qty,\n      hkt_now: ord.hkt_now,\n      update_body: { values: [[\"FILLED\", execNote]] },\n      ssh_cmd: sshCmd,\n      tg_text: \"✅ Book B Gate 2 成交回報\\n\" + ord.signal_id + \" | \" + ord.ticker + \" \" + ord.side + \" \" + ord.qty + \" 股\\n\" + execNote + \"\\n已同步 positions_meta.json。\",\n      log_body: {\n        values: [[\n          ord.hkt_now, \"schedule_t1_audit\", \"GATE2_T1_FILL_AUDIT\", ord.signal_id,\n          execNote + \"; synced positions_meta.json\",\n          ord.ticker + \" 已於 Alpaca Paper 成交（$\" + fillPx.toFixed(4) + \"，滑點 \" + slipBps.toFixed(1) + \" bps），已更新 positions_meta.json。\",\n          \"PAPER_FILLED\", \"daily_orders, grok_activity_log\", \"FALSE\", \"OK\"\n        ]]\n      }\n    }\n  }];\n}\n\nconst isExpired = [\"expired\", \"canceled\", \"rejected\"].includes(alpStatus) || (ord.is_eod_check && ord.today_et >= ord.valid_for_date);\nif (isExpired) {\n  const execNote = \"EXPIRED unfilled DAY LIMIT (\" + (alpStatus || \"eod_1605_et\") + \")\";\n  return [{\n    json: {\n      outcome: \"EXPIRED\",\n      row_num: ord.row_num,\n      signal_id: ord.signal_id,\n      ticker: ord.ticker,\n      hkt_now: ord.hkt_now,\n      update_body: { values: [[\"EXPIRED\", execNote]] },\n      log_body: {\n        values: [[\n          ord.hkt_now, \"schedule_t1_audit\", \"GATE2_T1_FILL_AUDIT\", ord.signal_id,\n          execNote,\n          ord.ticker + \" DAY LIMIT 單收市未成交，已標記 EXPIRED。\",\n          \"NONE\", \"daily_orders, grok_activity_log\", \"FALSE\", \"OK\"\n        ]]\n      }\n    }\n  }];\n}\n\nreturn [{ json: { outcome: \"NOOP\", signal_id: ord.signal_id, alpaca_status: alpStatus } }];"
+      }
+    },
+    {
+      "id": "w2-t1-route",
+      "name": "Route T+1 Outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1240,
+        610
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-fill",
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "FILLED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "FILLED"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-exp",
+                    "leftValue": "={{ $json.outcome }}",
+                    "rightValue": "EXPIRED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "EXPIRED"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "w2-t1-fill-sheet",
+      "name": "Update daily_orders FILLED",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        520
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.update_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-t1-fill-ssh",
+      "name": "Sync positions_meta.json over SSH",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        1740,
+        520
+      ],
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "={{ $('Evaluate Fill & Slippage').item.json.ssh_cmd }}"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Book B Engine SSH"
+        }
+      }
+    },
+    {
+      "id": "w2-t1-fill-tg",
+      "name": "Notify Fill on Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        520
+      ],
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $('Evaluate Fill & Slippage').item.json.tg_text }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Telegram Book B"
+        }
+      },
+      "webhookId": "REPLACE_ON_IMPORT"
+    },
+    {
+      "id": "w2-t1-fill-log",
+      "name": "Log Fill",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2220,
+        520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Evaluate Fill & Slippage').item.json.log_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-t1-exp-sheet",
+      "name": "Update daily_orders EXPIRED",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        700
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.update_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "w2-t1-exp-log",
+      "name": "Log Expired",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1740,
+        700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Evaluate Fill & Slippage').item.json.log_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Callback Trigger": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Callback Query": {
+      "main": [
+        [
+          {
+            "node": "Read daily_orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read daily_orders": {
+      "main": [
+        [
+          {
+            "node": "Authorize & Match Signal Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Authorize & Match Signal Row": {
+      "main": [
+        [
+          {
+            "node": "Route Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Decision": {
+      "main": [
+        [
+          {
+            "node": "Mark REJECTED in daily_orders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark DRY_RUN_APPROVED in daily_orders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Submit Alpaca Paper LIMIT Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark REJECTED in daily_orders": {
+      "main": [
+        [
+          {
+            "node": "Edit Card Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Card Rejected": {
+      "main": [
+        [
+          {
+            "node": "Log Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark DRY_RUN_APPROVED in daily_orders": {
+      "main": [
+        [
+          {
+            "node": "Edit Card Dry-Run Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Card Dry-Run Approved": {
+      "main": [
+        [
+          {
+            "node": "Log Dry-Run Approve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit Alpaca Paper LIMIT Order": {
+      "main": [
+        [
+          {
+            "node": "Mark SUBMITTED in daily_orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SUBMITTED in daily_orders": {
+      "main": [
+        [
+          {
+            "node": "Edit Card Submitted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Card Submitted": {
+      "main": [
+        [
+          {
+            "node": "Log Paper Submit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule T+1 Open Check (09:40 ET)": {
+      "main": [
+        [
+          {
+            "node": "Read daily_orders for T+1 Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule T+1 Close Check (16:05 ET)": {
+      "main": [
+        [
+          {
+            "node": "Read daily_orders for T+1 Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read daily_orders for T+1 Audit": {
+      "main": [
+        [
+          {
+            "node": "Filter SUBMITTED Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter SUBMITTED Orders": {
+      "main": [
+        [
+          {
+            "node": "Fetch Alpaca Order by client_order_id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Alpaca Order by client_order_id": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Fill & Slippage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Fill & Slippage": {
+      "main": [
+        [
+          {
+            "node": "Route T+1 Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route T+1 Outcome": {
+      "main": [
+        [
+          {
+            "node": "Update daily_orders FILLED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update daily_orders EXPIRED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update daily_orders FILLED": {
+      "main": [
+        [
+          {
+            "node": "Sync positions_meta.json over SSH",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sync positions_meta.json over SSH": {
+      "main": [
+        [
+          {
+            "node": "Notify Fill on Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Fill on Telegram": {
+      "main": [
+        [
+          {
+            "node": "Log Fill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update daily_orders EXPIRED": {
+      "main": [
+        [
+          {
+            "node": "Log Expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/New_York",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Schedule T+1 Open Check (09:40 ET)": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Schedule T+1 Close Check (16:05 ET)": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "activeVersionId": "bc79da85-bfa5-49ba-958d-cbe8b976ee26",
+  "versionCounter": 1,
+  "sourceWorkflowId": null,
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}
