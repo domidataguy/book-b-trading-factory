@@ -1,7 +1,10 @@
 {
+  "updatedAt": "2026-12-24T05:42:49.068Z",
+  "createdAt": "2026-12-24T05:42:49.068Z",
+  "id": "USnhZdRmzMrPJ9lq",
   "name": "Book B Gate 2 — Telegram Approval Gate & T+1 Drift Audit",
   "description": null,
-  "active": false,
+  "active": true,
   "isArchived": false,
   "nodes": [
     {
@@ -21,11 +24,10 @@
       },
       "credentials": {
         "telegramApi": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Telegram Book B"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
         }
-      },
-      "webhookId": "REPLACE_ON_IMPORT"
+      }
     },
     {
       "id": "w2-ans-cb",
@@ -45,11 +47,10 @@
       },
       "credentials": {
         "telegramApi": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Telegram Book B"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
         }
-      },
-      "webhookId": "REPLACE_ON_IMPORT"
+      }
     },
     {
       "id": "w2-read-orders",
@@ -62,7 +63,7 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!A:Q",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "options": {
@@ -71,8 +72,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -189,7 +190,7 @@
       ],
       "parameters": {
         "method": "PUT",
-        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -201,8 +202,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -217,7 +218,7 @@
       ],
       "parameters": {
         "operation": "editMessageText",
-        "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
         "text": "={{ $('Authorize & Match Signal Row').first().json.edited_reject_text }}",
         "replyMarkup": "inlineKeyboard",
@@ -228,11 +229,10 @@
       },
       "credentials": {
         "telegramApi": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Telegram Book B"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
         }
-      },
-      "webhookId": "REPLACE_ON_IMPORT"
+      }
     },
     {
       "id": "w2-rj-log",
@@ -245,7 +245,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -257,8 +257,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -273,7 +273,7 @@
       ],
       "parameters": {
         "method": "PUT",
-        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -285,8 +285,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -301,7 +301,7 @@
       ],
       "parameters": {
         "operation": "editMessageText",
-        "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
         "text": "={{ $('Authorize & Match Signal Row').first().json.edited_dryrun_text }}",
         "replyMarkup": "inlineKeyboard",
@@ -312,11 +312,10 @@
       },
       "credentials": {
         "telegramApi": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Telegram Book B"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
         }
-      },
-      "webhookId": "REPLACE_ON_IMPORT"
+      }
     },
     {
       "id": "w2-dr-log",
@@ -329,7 +328,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -341,8 +340,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -369,8 +368,8 @@
       },
       "credentials": {
         "httpCustomAuth": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Alpaca Paper Book B"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "httpCustomAuth"
         }
       }
     },
@@ -385,7 +384,7 @@
       ],
       "parameters": {
         "method": "PUT",
-        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $('Authorize & Match Signal Row').first().json.row_num }}:N{{ $('Authorize & Match Signal Row').first().json.row_num }}?valueInputOption=USER_ENTERED",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $('Authorize & Match Signal Row').first().json.row_num }}:N{{ $('Authorize & Match Signal Row').first().json.row_num }}?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -397,8 +396,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -413,7 +412,7 @@
       ],
       "parameters": {
         "operation": "editMessageText",
-        "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
         "text": "={{ $('Authorize & Match Signal Row').first().json.edited_submit_text }}",
         "replyMarkup": "inlineKeyboard",
@@ -424,11 +423,10 @@
       },
       "credentials": {
         "telegramApi": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Telegram Book B"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
         }
-      },
-      "webhookId": "REPLACE_ON_IMPORT"
+      }
     },
     {
       "id": "w2-lp-log",
@@ -441,7 +439,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -453,8 +451,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -509,7 +507,7 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!A:Q",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "options": {
@@ -518,8 +516,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -557,8 +555,8 @@
       },
       "credentials": {
         "httpCustomAuth": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Alpaca Paper Book B"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "httpCustomAuth"
         }
       }
     },
@@ -651,7 +649,7 @@
       ],
       "parameters": {
         "method": "PUT",
-        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -663,8 +661,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -683,8 +681,8 @@
       },
       "credentials": {
         "sshPrivateKey": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Book B Engine SSH"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "sshPrivateKey"
         }
       }
     },
@@ -704,11 +702,10 @@
       },
       "credentials": {
         "telegramApi": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Telegram Book B"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
         }
-      },
-      "webhookId": "REPLACE_ON_IMPORT"
+      }
     },
     {
       "id": "w2-t1-fill-log",
@@ -721,7 +718,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -733,8 +730,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -749,7 +746,7 @@
       ],
       "parameters": {
         "method": "PUT",
-        "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -761,8 +758,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     },
@@ -777,7 +774,7 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
@@ -789,8 +786,8 @@
       },
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "REPLACE_WITH_CREDENTIAL_ID",
-          "name": "Google Sheets account"
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     }
@@ -1096,10 +1093,32 @@
   },
   "meta": null,
   "nodeGroups": [],
-  "pinData": {},
+  "pinData": null,
   "activeVersionId": "bc79da85-bfa5-49ba-958d-cbe8b976ee26",
   "versionCounter": 1,
+  "triggerCount": 3,
   "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-24T05:42:49.083Z",
+      "createdAt": "2026-12-24T05:42:49.083Z",
+      "role": "workflow:owner",
+      "workflowId": "USnhZdRmzMrPJ9lq",
+      "projectId": "Y6dvuQ4nzKWg3ve8",
+      "project": {
+        "updatedAt": "2026-11-11T08:52:00.756Z",
+        "createdAt": "2026-10-25T08:15:55.427Z",
+        "id": "Y6dvuQ4nzKWg3ve8",
+        "name": "Dominic Yu <dominic.cl.yu@gmail.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "46b37ab2-65ff-46bb-aa28-a54d8ee86a74"
+      }
+    }
+  ],
   "versionMetadata": {
     "name": null,
     "description": null

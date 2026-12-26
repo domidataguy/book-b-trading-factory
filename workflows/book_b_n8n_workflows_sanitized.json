@@ -1,8 +1,11 @@
 [
   {
+    "updatedAt": "2026-12-26T07:43:30.265Z",
+    "createdAt": "2026-12-24T05:42:48.412Z",
+    "id": "AowKBNhoREVQWSjE",
     "name": "Book B Gate 2 — Post-Close Scan & Tiered Risk Cards",
     "description": null,
-    "active": false,
+    "active": true,
     "isArchived": false,
     "nodes": [
       {
@@ -84,8 +87,8 @@
         },
         "credentials": {
           "sshPrivateKey": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Book B Engine SSH"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "sshPrivateKey"
           }
         }
       },
@@ -100,7 +103,7 @@
         ],
         "parameters": {
           "method": "GET",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/account_state!A2:L2",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/account_state!A2:L2",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "options": {
@@ -109,8 +112,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -171,7 +174,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -183,8 +186,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -199,7 +202,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values:batchUpdate",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchUpdate",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -211,8 +214,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -278,11 +281,10 @@
         },
         "credentials": {
           "telegramApi": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Telegram Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
           }
-        },
-        "webhookId": "REPLACE_ON_IMPORT"
+        }
       },
       {
         "id": "w1-eod-log",
@@ -295,7 +297,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -307,8 +309,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -349,8 +351,8 @@
         },
         "credentials": {
           "httpHeaderAuth": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Tavily Book B (Bearer)"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpHeaderAuth"
           }
         }
       },
@@ -378,8 +380,8 @@
         },
         "credentials": {
           "httpHeaderAuth": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Tavily Book B (Bearer)"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpHeaderAuth"
           }
         }
       },
@@ -420,8 +422,8 @@
         },
         "credentials": {
           "httpHeaderAuth": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Ollama Cloud Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpHeaderAuth"
           }
         }
       },
@@ -449,7 +451,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!A:Q:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -461,8 +463,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -505,11 +507,10 @@
         },
         "credentials": {
           "telegramApi": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Telegram Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
           }
-        },
-        "webhookId": "REPLACE_ON_IMPORT"
+        }
       },
       {
         "id": "w1-log-sig",
@@ -522,7 +523,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -534,8 +535,190 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "w1-g3-read-sheets",
+        "name": "Gate 3: Read Sheet State",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1720,
+          660
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values:batchGet?ranges=account_state!A1:L20&ranges=daily_orders!A1:Q500",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
+          }
+        }
+      },
+      {
+        "id": "w1-g3-read-state-ssh",
+        "name": "Gate 3: Read Existing Readiness State",
+        "type": "n8n-nodes-base.ssh",
+        "typeVersion": 1,
+        "position": [
+          1960,
+          660
+        ],
+        "parameters": {
+          "authentication": "privateKey",
+          "command": "cat /opt/book-b/state/gate2_readiness_state.json 2>/dev/null || echo '{}'"
+        },
+        "credentials": {
+          "sshPrivateKey": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "sshPrivateKey"
+          }
+        }
+      },
+      {
+        "id": "w1-g3-build-state",
+        "name": "Gate 3: Build Idempotent State JSON",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2200,
+          660
+        ],
+        "parameters": {
+          "jsCode": "const sheetResp = $('Gate 3: Read Sheet State').first().json || {};\nconst sshRead = $('Gate 3: Read Existing Readiness State').first().json || {};\n\nlet existing = {};\ntry {\n  const raw = String(sshRead.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s >= 0) existing = JSON.parse(raw.slice(s));\n} catch (e) {\n  existing = {};\n}\n\n// Optional parent workflow context (works both inside production WF1 and standalone dry-run clone)\nlet triggerSource = \"schedule_n8n\";\nlet ctxAsOf = \"\";\ntry {\n  const ctx = $('Parse Scan & Idempotency Guard').first().json || {};\n  if (ctx.trigger_source) triggerSource = String(ctx.trigger_source);\n  if (ctx.as_of) ctxAsOf = String(ctx.as_of);\n} catch (e) {\n  triggerSource = \"gate3_dry_run\";\n}\n\nfunction nowHktString() {\n  const d = new Date(Date.now() + 8 * 3600 * 1000);\n  return d.toISOString().replace(\"T\", \" \").slice(0, 19);\n}\n\nconst GATE2_START_DATE = \"2026-12-23\";\n\n// 1. Seed baseline & historical trading_date -> NLV map from existing state file\nlet baselineNlv = 31931.75;\nconst nlvByDate = {};\nif (Array.isArray(existing.daily_nlvs) && existing.daily_nlvs.length > 0) {\n  const b = Number(existing.daily_nlvs[0]);\n  if (Number.isFinite(b) && b > 0) baselineNlv = Number(b.toFixed(2));\n}\nif (existing.nlv_by_date && typeof existing.nlv_by_date === \"object\") {\n  for (const [k, v] of Object.entries(existing.nlv_by_date)) {\n    const num = Number(v);\n    if (/^\\d{4}-\\d{2}-\\d{2}$/.test(k) && k >= GATE2_START_DATE && Number.isFinite(num) && num > 0) {\n      nlvByDate[k] = Number(num.toFixed(2));\n    }\n  }\n} else if (\n  Array.isArray(existing.synced_dates) &&\n  Array.isArray(existing.daily_nlvs) &&\n  existing.daily_nlvs.length === existing.synced_dates.length + 1\n) {\n  for (let i = 0; i < existing.synced_dates.length; i++) {\n    const d = String(existing.synced_dates[i] || \"\").trim();\n    const num = Number(existing.daily_nlvs[i + 1]);\n    if (/^\\d{4}-\\d{2}-\\d{2}$/.test(d) && d >= GATE2_START_DATE && Number.isFinite(num) && num > 0) {\n      nlvByDate[d] = Number(num.toFixed(2));\n    }\n  }\n}\n\n// 2. Merge account_state!A1:L20 rows (deduplicated strictly by unique ascending trading_date)\nconst valueRanges = Array.isArray(sheetResp.valueRanges) ? sheetResp.valueRanges : [];\nconst acctRows = (valueRanges[0] && Array.isArray(valueRanges[0].values)) ? valueRanges[0].values : [];\nconst orderRows = (valueRanges[1] && Array.isArray(valueRanges[1].values)) ? valueRanges[1].values : [];\n\nfor (let i = 1; i < acctRows.length; i++) {\n  const row = acctRows[i] || [];\n  const d = String(row[0] || \"\").trim();\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(d) || d < GATE2_START_DATE) continue;\n  const rawNlv = String(row[1] || \"\").replace(/[$,\\s]/g, \"\");\n  const nlv = Number(rawNlv);\n  if (Number.isFinite(nlv) && nlv > 0) {\n    nlvByDate[d] = Number(nlv.toFixed(2));\n  }\n}\n\nconst syncedDates = Object.keys(nlvByDate).sort();\nconst dailyNlvs = [baselineNlv, ...syncedDates.map(d => nlvByDate[d])];\nconst asOfDate = syncedDates.length ? syncedDates[syncedDates.length - 1] : (ctxAsOf || \"2026-12-24\");\n\n// 3. Parse daily_orders!A1:Q500 for Gate 2 closed_trades (excl. SGOV, TEST, LEGACY_EXIT, pre-2026-12-23) and fill_slippages_bps\nconst header = (orderRows[0] || []).map(h => String(h || \"\").trim().toLowerCase());\nconst colIdx = (name, fallback) => {\n  const idx = header.indexOf(name);\n  return idx >= 0 ? idx : fallback;\n};\nconst iSig = colIdx(\"signal_id\", 0);\nconst iDate = colIdx(\"valid_for_date\", 2);\nconst iTicker = colIdx(\"ticker\", 5);\nconst iSide = colIdx(\"side\", 6);\nconst iQty = colIdx(\"qty\", 7);\nconst iStatus = colIdx(\"status\", 12);\nconst iExecNote = colIdx(\"exec_note\", 13);\nconst iSlotTier = colIdx(\"slot_tier\", 14);\n\nconst slippages = [];\nconst closedTrades = [];\nconst lastBuyPrice = {};\n\nfor (let i = 1; i < orderRows.length; i++) {\n  const r = orderRows[i] || [];\n  const sigId = String(r[iSig] || \"\").trim();\n  const ticker = String(r[iTicker] || \"\").trim().toUpperCase();\n  const side = String(r[iSide] || \"\").trim().toUpperCase();\n  const qty = Number(String(r[iQty] || \"0\").replace(/,/g, \"\"));\n  const status = String(r[iStatus] || \"\").trim().toUpperCase();\n  const execNote = String(r[iExecNote] || \"\");\n  const slotTier = String(r[iSlotTier] || \"BASE_1_4\").trim().toUpperCase() || \"BASE_1_4\";\n  const tradeDate = String(r[iDate] || \"\").trim();\n\n  if (!ticker || ticker === \"SGOV\") continue;\n  if (sigId.includes(\"-TEST-\") || sigId.includes(\"DRY_RUN\")) continue;\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(tradeDate) || tradeDate < GATE2_START_DATE) continue;\n  if (slotTier === \"LEGACY_EXIT\" || slotTier === \"CASH_SWEEP\") continue;\n  if (status !== \"FILLED\") continue;\n\n  const slipMatch = execNote.match(/slippage_bps\\s*=\\s*([-+]?\\d+(?:\\.\\d+)?)/i);\n  if (slipMatch) {\n    const sVal = Number(slipMatch[1]);\n    if (Number.isFinite(sVal)) slippages.push(Number(sVal.toFixed(2)));\n  }\n\n  const fillMatch = execNote.match(/FILLED\\s*@\\s*\\$?([\\d.]+)/i);\n  const fillPrice = fillMatch ? Number(fillMatch[1]) : null;\n\n  if (side === \"BUY\" && fillPrice !== null && Number.isFinite(fillPrice)) {\n    lastBuyPrice[ticker] = fillPrice;\n  } else if (side === \"SELL\") {\n    const pnlMatch = execNote.match(/net_pnl\\s*=\\s*([-+]?\\d+(?:\\.\\d+)?)/i);\n    let netPnl = 0.0;\n    if (pnlMatch && Number.isFinite(Number(pnlMatch[1]))) {\n      netPnl = Number(pnlMatch[1]);\n    } else if (fillPrice !== null && lastBuyPrice[ticker] !== undefined && Number.isFinite(qty) && qty > 0) {\n      netPnl = Number(((fillPrice - lastBuyPrice[ticker]) * qty).toFixed(2));\n    }\n    closedTrades.push({\n      ticker,\n      slot_tier: slotTier,\n      net_pnl: netPnl,\n      exit_date: tradeDate\n    });\n  }\n}\n\nconst isValidGate2Trade = (t) => {\n  const tk = String(t.ticker || \"\").toUpperCase();\n  const st = String(t.slot_tier || \"\").toUpperCase();\n  const dt = String(t.exit_date || \"\");\n  return Boolean(tk && tk !== \"SGOV\" && st !== \"LEGACY_EXIT\" && st !== \"CASH_SWEEP\" && dt >= GATE2_START_DATE);\n};\n\nconst finalClosedTrades = closedTrades.length > 0\n  ? closedTrades\n  : (Array.isArray(existing.closed_trades) ? existing.closed_trades.filter(isValidGate2Trade) : []);\n\nconst finalSlippages = slippages.length > 0\n  ? slippages\n  : (Array.isArray(existing.fill_slippages_bps) ? existing.fill_slippages_bps : []);\n\nconst opsErrorCount = Number.isFinite(Number(existing.ops_error_count)) ? Number(existing.ops_error_count) : 0;\n\nconst stateObj = {\n  as_of_date: asOfDate,\n  synced_dates: syncedDates,\n  daily_nlvs: dailyNlvs,\n  closed_trades: finalClosedTrades,\n  fill_slippages_bps: finalSlippages,\n  ops_error_count: opsErrorCount\n};\n\nconst stateJsonStr = JSON.stringify(stateObj, null, 2) + \"\\n\";\nconst stateB64 = Buffer.from(stateJsonStr, \"utf8\").toString(\"base64\");\n\nconst sshCmd = [\n  'tmp=\"/opt/book-b/state/gate2_readiness_state.json.tmp.$$\"',\n  \"printf '%s' '\" + stateB64 + \"' | base64 -d > \\\"$tmp\\\"\",\n  'chmod 644 \"$tmp\"',\n  'mv -f \"$tmp\" /opt/book-b/state/gate2_readiness_state.json',\n  '/opt/book-b/.venv/bin/python /opt/book-b/gate3_readiness_service.py --state-json /opt/book-b/state/gate2_readiness_state.json'\n].join(\" && \");\n\nreturn [{\n  json: {\n    as_of_date: asOfDate,\n    hkt_now: nowHktString(),\n    trigger_source: triggerSource,\n    state_obj: stateObj,\n    ssh_cmd: sshCmd\n  }\n}];"
+        }
+      },
+      {
+        "id": "w1-g3-eval-ssh",
+        "name": "Gate 3: Atomic Write & Evaluate",
+        "type": "n8n-nodes-base.ssh",
+        "typeVersion": 1,
+        "position": [
+          2440,
+          660
+        ],
+        "parameters": {
+          "authentication": "privateKey",
+          "command": "={{ $json.ssh_cmd }}"
+        },
+        "credentials": {
+          "sshPrivateKey": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "sshPrivateKey"
+          }
+        }
+      },
+      {
+        "id": "w1-g3-parse-prep",
+        "name": "Gate 3: Parse Scorecard & Build Ollama Prompt",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2680,
+          660
+        ],
+        "parameters": {
+          "jsCode": "const prep = $('Gate 3: Build Idempotent State JSON').first().json;\nconst sshOut = $input.first().json || {};\nconst rawStdout = String(sshOut.stdout || \"\").trim();\nconst s = rawStdout.indexOf(\"{\");\nif (s < 0) {\n  throw new Error(\"gate3_readiness_service.py did not return JSON stdout: \" + rawStdout.slice(0, 400));\n}\nconst result = JSON.parse(rawStdout.slice(s));\nconst scorecard = result.scorecard || {};\nconst fallbackBriefing = (result.daily_briefing && result.daily_briefing.briefing) ? String(result.daily_briefing.briefing) : \"\";\n\nconst systemPrompt = [\n  \"You are the read-only Gate-3 Real-Money Readiness Auditor for Book B (96-Stock Deterministic Trading Factory, Graph V1.2).\",\n  \"Format the exact JSON scorecard into a concise Traditional Chinese (繁體中文) + English Telegram Readiness Card:\",\n  \"- Line 1: Status header with emoji (🟡 if ACCUMULATING_GATE2_EVIDENCE, 🟢 if READY_FOR_HUMAN_GATE3_REVIEW, 🔴 if HOLD_PAPER_CIRCUIT_BREAKER), title 'Book B Gate-3 實盤準備度日報', and 'As of <as_of_date>'.\",\n  \"- Exactly 4 concise bullet lines (•) covering:\",\n  \"  1) Verdict, readiness_score_pct, and broker_mode (paper_only).\",\n  \"  2) Window & Sample progress: paper_trading_days/63, closed_equity_trades/20, orthogonal_5_6_trades/6.\",\n  \"  3) Performance & Execution Drift: NLV & net_return_pct, Profit Factor vs 1.20x, Mean Slippage vs 15 bps cap, MaxDD vs -8.0% cap, ops_error_count.\",\n  \"  4) Remaining active_blockers before human Gate-3 real-money review.\",\n  \"STRICT RULES: Never alter or invent any number, never override the verdict or gate booleans, and never recommend bypassing any failed gate. Output plain text only (no Markdown code fences).\"\n].join(\"\\n\");\n\nreturn [{\n  json: {\n    as_of_date: scorecard.as_of_date || prep.as_of_date,\n    hkt_now: prep.hkt_now,\n    trigger_source: prep.trigger_source,\n    state_obj: prep.state_obj,\n    scorecard,\n    fallback_briefing: fallbackBriefing,\n    ollama_body: {\n      model: \"deepseek-v4.1-flash\",\n      stream: false,\n      options: { temperature: 0.1 },\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: JSON.stringify(scorecard, null, 2) }\n      ]\n    }\n  }\n}];"
+        }
+      },
+      {
+        "id": "w1-g3-ollama",
+        "name": "Gate 3: Ollama Cloud Briefing",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "continueOnFail": true,
+        "position": [
+          2920,
+          660
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://ollama.com/api/chat",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.ollama_body) }}",
+          "options": {
+            "timeout": 25000
+          }
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpHeaderAuth"
+          }
+        }
+      },
+      {
+        "id": "w1-g3-format-audit",
+        "name": "Gate 3: Format Card & Audit Row",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          3160,
+          660
+        ],
+        "parameters": {
+          "jsCode": "const ctx = $('Gate 3: Parse Scorecard & Build Ollama Prompt').first().json;\nconst llmResp = $input.first()?.json || {};\nconst sc = ctx.scorecard || {};\nconst m = sc.metrics || {};\n\nlet tgText = \"\";\nlet briefingSource = \"deterministic_fallback\";\n\ntry {\n  if (!llmResp.error) {\n    const content = String((llmResp.message && llmResp.message.content) || llmResp.response || \"\").trim();\n    if (content && content.length >= 20) {\n      tgText = content;\n      briefingSource = \"ollama_cloud:deepseek-v4.1-flash\";\n    }\n  }\n} catch (e) {}\n\nif (!tgText) {\n  tgText = ctx.fallback_briefing || (\n    \"🟡 GATE 2 PAPER VALIDATION IN PROGRESS | As of \" + String(sc.as_of_date || ctx.as_of_date) +\n    \"\\n• Readiness Score: \" + String(sc.readiness_score_pct ?? \"N/A\") + \"% (Mode: paper_only)\"\n  );\n  briefingSource = \"deterministic_fallback\";\n}\n\nconst blockers = Array.isArray(sc.active_blockers) ? sc.active_blockers : [];\nconst blockersStr = blockers.length ? blockers.join(\", \") : \"NONE\";\n\nconst logRow = [\n  ctx.hkt_now,\n  ctx.trigger_source,\n  \"GATE3_READINESS_AUDIT\",\n  String(sc.as_of_date || ctx.as_of_date),\n  \"as_of=\" + String(sc.as_of_date || ctx.as_of_date) +\n    \" | readiness_score_pct=\" + String(sc.readiness_score_pct) + \"%\" +\n    \" | verdict=\" + String(sc.verdict) +\n    \" | days=\" + String(m.paper_trading_days) + \"/\" + String(m.target_trading_days) +\n    \" | blockers=\" + blockersStr +\n    \" | briefing_src=\" + briefingSource,\n  \"Gate-3 實盤準備度審計（\" + String(sc.as_of_date || ctx.as_of_date) + \"）：準備度 \" +\n    String(sc.readiness_score_pct) + \"%（\" + String(m.paper_trading_days) + \"/\" + String(m.target_trading_days) +\n    \" 交易日），結論 \" + String(sc.verdict) + \"，尚欠門檻：\" + blockersStr + \"（維持 paper_only）。\",\n  \"NONE\",\n  \"gate2_readiness_state.json, grok_activity_log\",\n  sc.eligible_for_gate3 ? \"TRUE\" : \"FALSE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    as_of_date: sc.as_of_date || ctx.as_of_date,\n    readiness_score_pct: sc.readiness_score_pct,\n    verdict: sc.verdict,\n    paper_trading_days: m.paper_trading_days,\n    active_blockers: blockers,\n    briefing_source: briefingSource,\n    daily_nlvs: ctx.state_obj ? ctx.state_obj.daily_nlvs : [],\n    tg_text: tgText,\n    log_body: { values: [logRow] }\n  }\n}];"
+        }
+      },
+      {
+        "id": "w1-g3-tg",
+        "name": "Gate 3: Send Readiness Card Telegram",
+        "type": "n8n-nodes-base.telegram",
+        "typeVersion": 1.2,
+        "position": [
+          3400,
+          660
+        ],
+        "parameters": {
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
+          "text": "={{ $json.tg_text }}",
+          "additionalFields": {}
+        },
+        "credentials": {
+          "telegramApi": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
+          }
+        }
+      },
+      {
+        "id": "w1-g3-log",
+        "name": "Gate 3: Log Audit to grok_activity_log",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          3640,
+          660
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "googleSheetsOAuth2Api",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($('Gate 3: Format Card & Audit Row').first().json.log_body) }}",
+          "options": {
+            "timeout": 30000
+          }
+        },
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       }
@@ -641,6 +824,11 @@
           [
             {
               "node": "If Has Staged Signals",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Gate 3: Read Sheet State",
               "type": "main",
               "index": 0
             }
@@ -774,6 +962,94 @@
             }
           ]
         ]
+      },
+      "Gate 3: Read Sheet State": {
+        "main": [
+          [
+            {
+              "node": "Gate 3: Read Existing Readiness State",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gate 3: Read Existing Readiness State": {
+        "main": [
+          [
+            {
+              "node": "Gate 3: Build Idempotent State JSON",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gate 3: Build Idempotent State JSON": {
+        "main": [
+          [
+            {
+              "node": "Gate 3: Atomic Write & Evaluate",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gate 3: Atomic Write & Evaluate": {
+        "main": [
+          [
+            {
+              "node": "Gate 3: Parse Scorecard & Build Ollama Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gate 3: Parse Scorecard & Build Ollama Prompt": {
+        "main": [
+          [
+            {
+              "node": "Gate 3: Ollama Cloud Briefing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gate 3: Ollama Cloud Briefing": {
+        "main": [
+          [
+            {
+              "node": "Gate 3: Format Card & Audit Row",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gate 3: Format Card & Audit Row": {
+        "main": [
+          [
+            {
+              "node": "Gate 3: Send Readiness Card Telegram",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gate 3: Send Readiness Card Telegram": {
+        "main": [
+          [
+            {
+              "node": "Gate 3: Log Audit to grok_activity_log",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
       }
     },
     "settings": {
@@ -801,19 +1077,44 @@
     },
     "meta": null,
     "nodeGroups": [],
-    "pinData": {},
-    "activeVersionId": "a9aab7f5-301d-4ca1-9a29-d122d6ff9732",
-    "versionCounter": 1,
+    "pinData": null,
+    "activeVersionId": "39b40fb8-97e0-485c-b1f6-c11697bea7d0",
+    "versionCounter": 3,
+    "triggerCount": 2,
     "sourceWorkflowId": null,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-12-24T05:42:48.416Z",
+        "createdAt": "2026-12-24T05:42:48.416Z",
+        "role": "workflow:owner",
+        "workflowId": "AowKBNhoREVQWSjE",
+        "projectId": "Y6dvuQ4nzKWg3ve8",
+        "project": {
+          "updatedAt": "2026-11-11T08:52:00.756Z",
+          "createdAt": "2026-10-25T08:15:55.427Z",
+          "id": "Y6dvuQ4nzKWg3ve8",
+          "name": "Dominic Yu <dominic.cl.yu@gmail.com>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "customTelemetryTags": [],
+          "creatorId": "46b37ab2-65ff-46bb-aa28-a54d8ee86a74"
+        }
+      }
+    ],
     "versionMetadata": {
       "name": null,
       "description": null
     }
   },
   {
+    "updatedAt": "2026-12-24T05:42:49.068Z",
+    "createdAt": "2026-12-24T05:42:49.068Z",
+    "id": "USnhZdRmzMrPJ9lq",
     "name": "Book B Gate 2 — Telegram Approval Gate & T+1 Drift Audit",
     "description": null,
-    "active": false,
+    "active": true,
     "isArchived": false,
     "nodes": [
       {
@@ -833,11 +1134,10 @@
         },
         "credentials": {
           "telegramApi": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Telegram Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
           }
-        },
-        "webhookId": "REPLACE_ON_IMPORT"
+        }
       },
       {
         "id": "w2-ans-cb",
@@ -857,11 +1157,10 @@
         },
         "credentials": {
           "telegramApi": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Telegram Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
           }
-        },
-        "webhookId": "REPLACE_ON_IMPORT"
+        }
       },
       {
         "id": "w2-read-orders",
@@ -874,7 +1173,7 @@
         ],
         "parameters": {
           "method": "GET",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!A:Q",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "options": {
@@ -883,8 +1182,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1001,7 +1300,7 @@
         ],
         "parameters": {
           "method": "PUT",
-          "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1013,8 +1312,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1029,7 +1328,7 @@
         ],
         "parameters": {
           "operation": "editMessageText",
-          "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
           "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
           "text": "={{ $('Authorize & Match Signal Row').first().json.edited_reject_text }}",
           "replyMarkup": "inlineKeyboard",
@@ -1040,11 +1339,10 @@
         },
         "credentials": {
           "telegramApi": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Telegram Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
           }
-        },
-        "webhookId": "REPLACE_ON_IMPORT"
+        }
       },
       {
         "id": "w2-rj-log",
@@ -1057,7 +1355,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1069,8 +1367,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1085,7 +1383,7 @@
         ],
         "parameters": {
           "method": "PUT",
-          "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1097,8 +1395,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1113,7 +1411,7 @@
         ],
         "parameters": {
           "operation": "editMessageText",
-          "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
           "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
           "text": "={{ $('Authorize & Match Signal Row').first().json.edited_dryrun_text }}",
           "replyMarkup": "inlineKeyboard",
@@ -1124,11 +1422,10 @@
         },
         "credentials": {
           "telegramApi": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Telegram Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
           }
-        },
-        "webhookId": "REPLACE_ON_IMPORT"
+        }
       },
       {
         "id": "w2-dr-log",
@@ -1141,7 +1438,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1153,8 +1450,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1181,8 +1478,8 @@
         },
         "credentials": {
           "httpCustomAuth": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Alpaca Paper Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpCustomAuth"
           }
         }
       },
@@ -1197,7 +1494,7 @@
         ],
         "parameters": {
           "method": "PUT",
-          "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $('Authorize & Match Signal Row').first().json.row_num }}:N{{ $('Authorize & Match Signal Row').first().json.row_num }}?valueInputOption=USER_ENTERED",
+          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $('Authorize & Match Signal Row').first().json.row_num }}:N{{ $('Authorize & Match Signal Row').first().json.row_num }}?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1209,8 +1506,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1225,7 +1522,7 @@
         ],
         "parameters": {
           "operation": "editMessageText",
-          "chatId": "={{ $('Authorize & Match Signal Row').first().json.chat_id }}",
+          "chatId": "YOUR_TELEGRAM_CHAT_ID",
           "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
           "text": "={{ $('Authorize & Match Signal Row').first().json.edited_submit_text }}",
           "replyMarkup": "inlineKeyboard",
@@ -1236,11 +1533,10 @@
         },
         "credentials": {
           "telegramApi": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Telegram Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
           }
-        },
-        "webhookId": "REPLACE_ON_IMPORT"
+        }
       },
       {
         "id": "w2-lp-log",
@@ -1253,7 +1549,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1265,8 +1561,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1321,7 +1617,7 @@
         ],
         "parameters": {
           "method": "GET",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!A:Q",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!A:Q",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "options": {
@@ -1330,8 +1626,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1369,8 +1665,8 @@
         },
         "credentials": {
           "httpCustomAuth": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Alpaca Paper Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "httpCustomAuth"
           }
         }
       },
@@ -1463,7 +1759,7 @@
         ],
         "parameters": {
           "method": "PUT",
-          "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1475,8 +1771,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1495,8 +1791,8 @@
         },
         "credentials": {
           "sshPrivateKey": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Book B Engine SSH"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "sshPrivateKey"
           }
         }
       },
@@ -1516,11 +1812,10 @@
         },
         "credentials": {
           "telegramApi": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Telegram Book B"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "telegramApi"
           }
-        },
-        "webhookId": "REPLACE_ON_IMPORT"
+        }
       },
       {
         "id": "w2-t1-fill-log",
@@ -1533,7 +1828,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1545,8 +1840,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1561,7 +1856,7 @@
         ],
         "parameters": {
           "method": "PUT",
-          "url": "=https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
+          "url": "=https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/daily_orders!M{{ $json.row_num }}:N{{ $json.row_num }}?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1573,8 +1868,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       },
@@ -1589,7 +1884,7 @@
         ],
         "parameters": {
           "method": "POST",
-          "url": "https://sheets.googleapis.com/v4/spreadsheets/15XKuaBm_UKF35Hu8pk4ljZNCwpGN09SefBpsTIAq2u8/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
+          "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
           "authentication": "predefinedCredentialType",
           "nodeCredentialType": "googleSheetsOAuth2Api",
           "sendBody": true,
@@ -1601,8 +1896,8 @@
         },
         "credentials": {
           "googleSheetsOAuth2Api": {
-            "id": "REPLACE_WITH_CREDENTIAL_ID",
-            "name": "Google Sheets account"
+            "id": "REPLACE_CREDENTIAL_ID",
+            "name": "googleSheetsOAuth2Api"
           }
         }
       }
@@ -1908,10 +2203,32 @@
     },
     "meta": null,
     "nodeGroups": [],
-    "pinData": {},
+    "pinData": null,
     "activeVersionId": "bc79da85-bfa5-49ba-958d-cbe8b976ee26",
     "versionCounter": 1,
+    "triggerCount": 3,
     "sourceWorkflowId": null,
+    "tags": [],
+    "shared": [
+      {
+        "updatedAt": "2026-12-24T05:42:49.083Z",
+        "createdAt": "2026-12-24T05:42:49.083Z",
+        "role": "workflow:owner",
+        "workflowId": "USnhZdRmzMrPJ9lq",
+        "projectId": "Y6dvuQ4nzKWg3ve8",
+        "project": {
+          "updatedAt": "2026-11-11T08:52:00.756Z",
+          "createdAt": "2026-10-25T08:15:55.427Z",
+          "id": "Y6dvuQ4nzKWg3ve8",
+          "name": "Dominic Yu <dominic.cl.yu@gmail.com>",
+          "type": "personal",
+          "icon": null,
+          "description": null,
+          "customTelemetryTags": [],
+          "creatorId": "46b37ab2-65ff-46bb-aa28-a54d8ee86a74"
+        }
+      }
+    ],
     "versionMetadata": {
       "name": null,
       "description": null
