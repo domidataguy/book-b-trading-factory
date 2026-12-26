@@ -64,7 +64,19 @@ HOLIDAY = date(2027, 1, 1)
 TARGET_SESSIONS = 10
 BASELINE_NLV = 31931.75
 SLIPPAGE_BUDGET_BPS = 15.0
-SGOV_FALLBACK_ANNUAL = 0.0435  # midpoint of the 4.2-4.5% annualized fallback band
+SGOV_FALLBACK_ANNUAL = 0.0435
+
+# Gate-1 OOS Graph V1.2 baseline constants (Live Paper vs Gate-1 parity)
+G1_CAGR_PCT = 14.91
+G1_DAILY_DRIFT_PCT = 0.0552
+G1_DAILY_SIGMA_PCT = 0.938
+G1_MAX_DD_PCT = -16.45
+G1_GATE2_DD_CAP_PCT = -8.0
+G1_SLIPPAGE_CAP_BPS = 15.0
+G1_AVG_INVESTED_PCT = 38.57
+G1_PF = 1.61
+G1_WIN_RATE_PCT = 48.75
+  # midpoint of the 4.2-4.5% annualized fallback band
 HKT = ZoneInfo("Asia/Hong_Kong")
 ET = ZoneInfo("America/New_York")
 
@@ -667,6 +679,94 @@ def build_section4(state: Dict[str, Any]) -> Dict[str, Any]:
     return sc
 
 
+
+def compute_parity(
+    days: int,
+    nlv_current: Optional[float],
+    baseline_nlv: Optional[float],
+    live_max_dd_pct: Optional[float],
+    mean_slippage_bps: Optional[float],
+    fills_recorded: int,
+    equity_mv: Optional[float],
+    nlv_for_invested: Optional[float],
+    closed_trades: List[Dict[str, Any]],
+    profit_factor: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Live Paper vs Gate-1 OOS Graph V1.2 parity metrics (pure, deterministic)."""
+    import math
+    days = max(0, int(days or 0))
+    live_cum = ((nlv_current / baseline_nlv) - 1.0) * 100.0 if (nlv_current is not None and baseline_nlv) else None
+    exp = ((1.0 + G1_DAILY_DRIFT_PCT / 100.0) ** days - 1.0) * 100.0 if days > 0 else 0.0
+    z = None
+    if days > 0 and live_cum is not None:
+        z = (live_cum - exp) / (G1_DAILY_SIGMA_PCT * math.sqrt(days))
+    if z is None:
+        tag = "Early Sample" if days == 0 else "n/a"
+    elif abs(z) <= 1.0:
+        tag = "On Pace (|Z| <= 1.0)"
+    elif abs(z) <= 2.0:
+        tag = "Watch (1.0 < |Z| <= 2.0)"
+    else:
+        tag = "Drift Alert (|Z| > 2.0)"
+    trades = [t for t in (closed_trades or []) if isinstance(t, dict) and str(t.get("ticker", "")).upper() != "SGOV"]
+    n_closed = len(trades)
+    win = (sum(1 for t in trades if (to_float(t.get("net_pnl")) or 0.0) > 0) / n_closed * 100.0) if n_closed else None
+    invested = (equity_mv / nlv_for_invested * 100.0) if (equity_mv is not None and nlv_for_invested) else None
+    return {
+        "days": days,
+        "nlv_current_usd": round(nlv_current, 2) if nlv_current is not None else None,
+        "baseline_nlv_usd": round(baseline_nlv, 2) if baseline_nlv is not None else None,
+        "live_cum_pct": round(live_cum, 4) if live_cum is not None else None,
+        "exp_g1_cum_pct": round(exp, 4),
+        "z_score": round(z, 4) if z is not None else None,
+        "pace_status": tag,
+        "live_max_dd_pct": round(live_max_dd_pct, 4) if live_max_dd_pct is not None else 0.0,
+        "mean_slippage_bps": round(mean_slippage_bps, 2) if (mean_slippage_bps is not None and fills_recorded) else None,
+        "fills_recorded": int(fills_recorded or 0),
+        "equity_invested_pct": round(invested, 2) if invested is not None else None,
+        "closed_trades": n_closed,
+        "profit_factor": profit_factor if n_closed else None,
+        "win_rate_pct": round(win, 2) if win is not None else None,
+        "gate1_baseline": {
+            "cagr_pct": G1_CAGR_PCT, "daily_drift_pct": G1_DAILY_DRIFT_PCT, "daily_sigma_pct": G1_DAILY_SIGMA_PCT,
+            "max_dd_pct": G1_MAX_DD_PCT, "gate2_dd_cap_pct": G1_GATE2_DD_CAP_PCT,
+            "slippage_cap_bps": G1_SLIPPAGE_CAP_BPS,
+            "avg_invested_pct": G1_AVG_INVESTED_PCT, "profit_factor": G1_PF, "win_rate_pct": G1_WIN_RATE_PCT,
+        },
+    }
+
+
+def build_live_vs_gate1_parity(state: Dict[str, Any], live: Optional[Dict[str, Any]], s4: Dict[str, Any]) -> Dict[str, Any]:
+    nlvs = [float(x) for x in (state.get("daily_nlvs") or []) if to_float(x) is not None]
+    m = s4.get("metrics", {}) or {}
+    days = int(to_float(m.get("paper_trading_days")) or max(0, len(nlvs) - 1))
+    base = nlvs[0] if nlvs else BASELINE_NLV
+    ledger_nlv = nlvs[-1] if nlvs else None
+    live_nlv = (live or {}).get("nlv_live_usd")
+    nlv_par = ledger_nlv if ledger_nlv is not None else live_nlv
+    nlv_inv = live_nlv if live_nlv else nlv_par
+    slips = [to_float(x) for x in (state.get("fill_slippages_bps") or [])]
+    slips = [x for x in slips if x is not None]
+    if live is not None:
+        eq_mv = to_float(live.get("equity_market_value"))
+        if eq_mv is None:
+            eq_mv = sum((to_float(e.get("market_value")) or 0.0) for e in (live.get("open_equity_positions") or []))
+    else:
+        eq_mv = None
+    return compute_parity(
+        days=days,
+        nlv_current=nlv_par,
+        baseline_nlv=base,
+        live_max_dd_pct=to_float(m.get("max_paper_dd_pct")) or 0.0,
+        mean_slippage_bps=(sum(slips) / len(slips)) if slips else to_float(m.get("mean_slippage_bps")),
+        fills_recorded=len(slips) if slips else (1 if m.get("mean_slippage_bps") is not None else 0),
+        equity_mv=eq_mv,
+        nlv_for_invested=nlv_inv,
+        closed_trades=list(state.get("closed_trades") or []),
+        profit_factor=to_float(m.get("profit_factor")),
+    )
+
+
 def fmt(v: Any, nd: int = 2, suffix: str = "") -> str:
     if v is None or v == "":
         return "—"
@@ -675,6 +775,42 @@ def fmt(v: Any, nd: int = 2, suffix: str = "") -> str:
     if isinstance(v, (int, float)):
         return f"{v:,.{nd}f}{suffix}"
     return str(v)
+
+
+
+def _pct(v: Optional[float], nd: int = 2, signed: bool = False) -> str:
+    if v is None:
+        return "n/a"
+    return (f"{v:+.{nd}f}%" if signed else f"{v:.{nd}f}%")
+
+
+def render_parity_md(pz: Dict[str, Any]) -> List[str]:
+    L: List[str] = []
+    days = int(pz.get("days") or 0)
+    z = pz.get("z_score")
+    ztxt = "n/a" if z is None else f"{z:+.2f}"
+    slip = pz.get("mean_slippage_bps")
+    slip_txt = "n/a" if slip is None else f"{slip:.2f} bps"
+    pf = pz.get("profit_factor")
+    win = pz.get("win_rate_pct")
+    pf_txt = "n/a" if pf is None else f"{pf:.2f}x"
+    win_txt = "n/a" if win is None else f"{win:.1f}%"
+    dd = pz.get("live_max_dd_pct")
+    dd_txt = "0.00%" if not dd else f"{dd:.2f}%"
+    L.append("## Live Paper vs. Gate-1 Backtest Parity (OOS Graph V1.2)")
+    L.append("")
+    L.append(f"- Finalized paper trading sessions: **{days}** | Live cumulative return uses the finalized ledger NLV versus the baseline NLV.")
+    L.append(f"- Gate-1 baseline: CAGR **+{G1_CAGR_PCT:.2f}%**, daily drift **+{G1_DAILY_DRIFT_PCT:.4f}%**, daily sigma **{G1_DAILY_SIGMA_PCT:.3f}%**, OOS max drawdown **{G1_MAX_DD_PCT:.2f}%** (Gate-2 cap **{G1_GATE2_DD_CAP_PCT:.1f}%**).")
+    L.append("")
+    L.append("| Metric | Live Paper | Gate-1 OOS Graph V1.2 | Status |")
+    L.append("|---|---|---|---|")
+    L.append("| Return Pace & Tracking Z-Score | " + f"{_pct(pz.get('live_cum_pct'), 2, True)} live over {days}d | " + f"{_pct(pz.get('exp_g1_cum_pct'), 2, True)} expected | Z = {ztxt} ({pz.get('pace_status')}) |")
+    L.append("| Max Drawdown | " + f"{dd_txt} | {G1_MAX_DD_PCT:.2f}% OOS (Gate-2 cap {G1_GATE2_DD_CAP_PCT:.1f}%) | " + ("Within cap" if (dd or 0) >= G1_GATE2_DD_CAP_PCT else "Beyond Gate-2 cap") + " |")
+    L.append("| Realized Slippage | " + f"{slip_txt} ({pz.get('fills_recorded', 0)} fills) | {G1_SLIPPAGE_CAP_BPS:.1f} bps budget | " + ("No fills yet" if slip is None else ("Within budget" if slip <= G1_SLIPPAGE_CAP_BPS else "Over budget")) + " |")
+    L.append("| Equity Invested % (ex-SGOV) | " + f"{_pct(pz.get('equity_invested_pct'))} live | {G1_AVG_INVESTED_PCT:.2f}% OOS average | Open equities / NLV |")
+    L.append("| Profit Factor & Win Rate | " + f"{pf_txt} / {win_txt} ({pz.get('closed_trades', 0)} closed trades) | {G1_PF:.2f}x / {G1_WIN_RATE_PCT:.1f}% | " + ("No closed trades yet" if not pz.get("closed_trades") else "Realized") + " |")
+    L.append("")
+    return L
 
 
 def render_md(snap: Dict[str, Any]) -> str:
@@ -782,6 +918,9 @@ def render_md(snap: Dict[str, Any]) -> str:
     L.append(f"- Closed trades: {m['closed_equity_trades']}/{m['target_closed_trades']} | Orthogonal: {m['orthogonal_5_6_trades']}/{m['target_orthogonal_trades']} | PF: {fmt(m['profit_factor'])} | Mean slippage: {fmt(m['mean_slippage_bps'], 2)} bps | MaxDD: {fmt(m['max_paper_dd_pct'], 3)}% | Ops errors: {m['ops_error_count']}")
     L.append(f"- Active blockers: {', '.join(s4['active_blockers']) or 'None'}")
     L.append("")
+    pz = snap.get("live_vs_gate1_parity")
+    if isinstance(pz, dict):
+        L.extend(render_parity_md(pz))
     return "\n".join(L) + "\n"
 
 
@@ -855,6 +994,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "section_2_top12_rotation": s2,
         "section_3_signals_orders_positions": s3,
         "section_4_gate3_scorecard": s4,
+        "live_vs_gate1_parity": build_live_vs_gate1_parity(state, live, s4),
     }
     md = render_md(snap)
     out_json, out_md = Path(args.out_json), Path(args.out_md)

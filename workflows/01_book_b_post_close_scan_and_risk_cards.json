@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-26T08:33:43.155Z",
+  "updatedAt": "2026-12-26T10:11:14.500Z",
   "createdAt": "2026-12-24T05:42:48.412Z",
   "id": "AowKBNhoREVQWSjE",
   "name": "Book B Gate 2 — Post-Close Scan & Tiered Risk Cards",
@@ -126,7 +126,7 @@
         200
       ],
       "parameters": {
-        "jsCode": "const sshOut = $('SSH Deterministic Scan').first().json;\nconst rawStdout = String(sshOut.stdout || \"\").trim();\nconst jsonStart = rawStdout.indexOf(\"{\");\nif (jsonStart < 0) {\n  throw new Error(\"gate2_daily_scan.py did not return JSON stdout: \" + rawStdout.slice(0, 400));\n}\nconst scan = JSON.parse(rawStdout.slice(jsonStart));\nconst sheetResp = $input.first()?.json || {};\nconst prevRow = (sheetResp.values && sheetResp.values[0]) || [];\nconst prevAsOf = String(prevRow[0] || \"\").trim();\nconst prevQqqEma20 = prevRow[4] || \"\";\nconst prevBreadth = prevRow[7] || \"\";\nconst prevBreadthDelta = prevRow[8] || \"\";\n\nconst meta = $('Build Scan Command').first().json;\nconst forceRun = Boolean(meta.force_run);\nconst asOf = String(scan.as_of || \"\").trim();\n\nconst nyseHolidays = new Set([\n  \"2026-12-25\",\n  \"2027-01-01\", \"2027-01-18\", \"2027-02-15\", \"2027-03-26\",\n  \"2027-05-31\", \"2027-06-18\", \"2027-07-05\", \"2027-09-06\",\n  \"2027-11-25\", \"2027-12-24\"\n]);\n\nfunction nextTradingDate(dateStr) {\n  const parts = dateStr.split(\"-\").map(Number);\n  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));\n  for (let i = 0; i < 14; i++) {\n    d.setUTCDate(d.getUTCDate() + 1);\n    const dow = d.getUTCDay();\n    const s = d.toISOString().slice(0, 10);\n    if (dow !== 0 && dow !== 6 && !nyseHolidays.has(s)) return s;\n  }\n  return dateStr;\n}\n\nfunction nowHktString() {\n  const d = new Date(Date.now() + 8 * 3600 * 1000);\n  return d.toISOString().replace(\"T\", \" \").slice(0, 19);\n}\n\nconst hktNow = nowHktString();\nconst noNewBar = !asOf || Boolean(scan.skip_reason);\nconst alreadyRan = Boolean(asOf && prevAsOf && asOf === prevAsOf);\nconst shouldSkip = !forceRun && (noNewBar || alreadyRan);\nconst skipReason = noNewBar ? \"NO_NEW_TRADING_BAR\" : (alreadyRan ? \"ALREADY_RAN_\" + asOf : \"\");\n\nconst ps = scan.portfolio_state || {};\nconst reg = scan.regime || {};\nconst acctRow = [\n  asOf,\n  Number(ps.nlv_close ?? 0).toFixed(2),\n  Number(ps.settled_cash_usd ?? 0).toFixed(2),\n  Number(reg.qqq_close ?? 0).toFixed(2),\n  prevQqqEma20,\n  Number(reg.qqq_sma50 ?? 0).toFixed(4),\n  reg.regime_green ? \"GREEN\" : \"RED\",\n  prevBreadth,\n  prevBreadthDelta,\n  \"GRAPH_V12_QQQ_99PCT_SMA50\",\n  String(ps.untrimmed_open_count ?? 0),\n  \"6\"\n];\n\n// Build A5:N20 (16 rows: SGOV + open equities + blank padding)\nconst holdingsRows = [];\nif (Number(ps.sgov_qty_held || 0) > 0) {\n  holdingsRows.push([\n    \"SGOV\",\n    \"CASH_SWEEP\",\n    String(ps.sgov_qty_held),\n    \"100.58\",\n    \"2026-12-16\",\n    \"\",\n    Number(ps.sgov_price || 0).toFixed(2),\n    \"\",\n    \"\",\n    \"\",\n    \"\",\n    \"FALSE\",\n    \"CASH_SWEEP\",\n    \"N/A\"\n  ]);\n}\nfor (const pos of (scan.open_positions || [])) {\n  holdingsRows.push([\n    String(pos.ticker || \"\"),\n    \"SAT_70\",\n    String(pos.qty ?? \"\"),\n    Number(pos.avg_entry_price ?? pos.cost_basis ?? 0).toFixed(2),\n    String(pos.entry_date || asOf),\n    \"\",\n    Number(pos.close_price ?? 0).toFixed(2),\n    Number(pos.active_stop ?? 0).toFixed(2),\n    \"\",\n    \"\",\n    \"\",\n    pos.trimmed ? \"TRUE\" : \"FALSE\",\n    String(pos.slot_tier || \"BASE_1_4\"),\n    pos.min_hops_at_entry === null || pos.min_hops_at_entry === undefined ? \"INF\" : String(pos.min_hops_at_entry)\n  ]);\n}\nwhile (holdingsRows.length < 16) {\n  holdingsRows.push(new Array(14).fill(\"\"));\n}\n\n// Build candidate_pool!A2:Q13 (12 rows)\nconst candRows = [];\nfor (const l of (scan.top12_leaders || []).slice(0, 12)) {\n  const pb = Boolean(l.pb_signal_as_of);\n  candRows.push([\n    String(l.ticker || \"\"),\n    \"Graph V1.2 Top-12\",\n    Number(l.close_as_of ?? l.close_at_rebal ?? 0).toFixed(2),\n    \"TRUE\",\n    \"FALSE\",\n    \"NONE\",\n    \"FALSE\",\n    pb ? \"TRUE\" : \"FALSE\",\n    \"W-FRI \" + String(scan.top12_rebalance_date || \"\") + \" Rank #\" + String(l.rank || \"\") + \" | RS20=\" + Number(l.rs20_as_of ?? 0).toFixed(4),\n    (Number(l.comp_score ?? 0) * 100).toFixed(2),\n    Number(l.rs20_as_of ?? l.rs20_at_rebal ?? 0).toFixed(4),\n    Number(l.rs60_at_rebal ?? 0).toFixed(4),\n    \"\",\n    Number(l.sma50_at_rebal ?? 0).toFixed(2),\n    \"\",\n    pb ? \"TRUE\" : \"FALSE\",\n    \"\"\n  ]);\n}\nwhile (candRows.length < 12) {\n  candRows.push(new Array(17).fill(\"\"));\n}\n\nconst sheetBatchBody = {\n  valueInputOption: \"USER_ENTERED\",\n  data: [\n    { range: \"account_state!A2:L2\", values: [acctRow] },\n    { range: \"account_state!A5:N20\", values: holdingsRows },\n    { range: \"candidate_pool!A2:Q13\", values: candRows }\n  ]\n};\n\nconst skipLogBody = {\n  values: [[\n    hktNow,\n    meta.trigger_source || \"schedule_n8n\",\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Skip (\" + skipReason + \"): as_of=\" + asOf + \", prev=\" + prevAsOf,\n    \"美股假期或今日（\" + asOf + \"）已掃描，跳過重複執行。\",\n    \"NONE\",\n    \"grok_activity_log\",\n    \"FALSE\",\n    \"SKIP_HOLIDAY_OR_ALREADY_RAN\"\n  ]]\n};\n\nreturn [{\n  json: {\n    should_skip: shouldSkip,\n    skip_reason: skipReason,\n    as_of: asOf,\n    valid_for_date: asOf ? nextTradingDate(asOf) : \"\",\n    hkt_now: hktNow,\n    trigger_source: meta.trigger_source || \"schedule_n8n\",\n    has_signals: Array.isArray(scan.staged_signals) && scan.staged_signals.length > 0,\n    scan,\n    sheet_batch_body: sheetBatchBody,\n    skip_log_body: skipLogBody\n  }\n}];"
+        "jsCode": "const sshOut = $('SSH Deterministic Scan').first().json;\nconst rawStdout = String(sshOut.stdout || \"\").trim();\nconst jsonStart = rawStdout.indexOf(\"{\");\nif (jsonStart < 0) {\n  throw new Error(\"gate2_daily_scan.py did not return JSON stdout: \" + rawStdout.slice(0, 400));\n}\nconst scan = JSON.parse(rawStdout.slice(jsonStart));\nconst sheetResp = $input.first()?.json || {};\nconst prevRow = (sheetResp.values && sheetResp.values[0]) || [];\nconst prevAsOf = String(prevRow[0] || \"\").trim();\nconst prevQqqEma20 = prevRow[4] || \"\";\nconst prevBreadth = prevRow[7] || \"\";\nconst prevBreadthDelta = prevRow[8] || \"\";\n\nconst meta = $('Build Scan Command').first().json;\nconst forceRun = Boolean(meta.force_run);\nconst asOf = String(scan.as_of || \"\").trim();\n\nconst nyseHolidays = new Set([\n  \"2026-12-25\",\n  \"2027-01-01\", \"2027-01-18\", \"2027-02-15\", \"2027-03-26\",\n  \"2027-05-31\", \"2027-06-18\", \"2027-07-05\", \"2027-09-06\",\n  \"2027-11-25\", \"2027-12-24\"\n]);\n\nfunction nextTradingDate(dateStr) {\n  const parts = dateStr.split(\"-\").map(Number);\n  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));\n  for (let i = 0; i < 14; i++) {\n    d.setUTCDate(d.getUTCDate() + 1);\n    const dow = d.getUTCDay();\n    const s = d.toISOString().slice(0, 10);\n    if (dow !== 0 && dow !== 6 && !nyseHolidays.has(s)) return s;\n  }\n  return dateStr;\n}\n\nfunction nowHktString() {\n  const d = new Date(Date.now() + 8 * 3600 * 1000);\n  return d.toISOString().replace(\"T\", \" \").slice(0, 19);\n}\n\nconst hktNow = nowHktString();\nconst noNewBar = !asOf || Boolean(scan.skip_reason);\nconst alreadyRan = Boolean(asOf && prevAsOf && asOf === prevAsOf);\nconst shouldSkip = !forceRun && (noNewBar || alreadyRan);\nconst skipReason = noNewBar ? \"NO_NEW_TRADING_BAR\" : (alreadyRan ? \"ALREADY_RAN_\" + asOf : \"\");\n\nconst ps = scan.portfolio_state || {};\nconst reg = scan.regime || {};\nconst acctRow = [\n  asOf,\n  Number(ps.nlv_close ?? 0).toFixed(2),\n  Number(ps.settled_cash_usd ?? 0).toFixed(2),\n  Number(reg.qqq_close ?? 0).toFixed(2),\n  prevQqqEma20,\n  Number(reg.qqq_sma50 ?? 0).toFixed(4),\n  reg.regime_green ? \"GREEN\" : \"RED\",\n  prevBreadth,\n  prevBreadthDelta,\n  \"GRAPH_V12_QQQ_99PCT_SMA50\",\n  String(ps.untrimmed_open_count ?? 0),\n  \"6\"\n];\n\n// Build A5:N20 (16 rows: SGOV + open equities + blank padding)\nconst holdingsRows = [];\nif (Number(ps.sgov_qty_held || 0) > 0) {\n  holdingsRows.push([\n    \"SGOV\",\n    \"CASH_SWEEP\",\n    String(ps.sgov_qty_held),\n    \"100.58\",\n    \"2026-12-16\",\n    \"\",\n    Number(ps.sgov_price || 0).toFixed(2),\n    \"\",\n    \"\",\n    \"\",\n    \"\",\n    \"FALSE\",\n    \"CASH_SWEEP\",\n    \"N/A\"\n  ]);\n}\nfor (const pos of (scan.open_positions || [])) {\n  holdingsRows.push([\n    String(pos.ticker || \"\"),\n    \"SAT_70\",\n    String(pos.qty ?? \"\"),\n    Number(pos.avg_entry_price ?? pos.cost_basis ?? 0).toFixed(2),\n    String(pos.entry_date || asOf),\n    \"\",\n    Number(pos.close_price ?? 0).toFixed(2),\n    Number(pos.active_stop ?? 0).toFixed(2),\n    \"\",\n    \"\",\n    \"\",\n    pos.trimmed ? \"TRUE\" : \"FALSE\",\n    String(pos.slot_tier || \"BASE_1_4\"),\n    pos.min_hops_at_entry === null || pos.min_hops_at_entry === undefined ? \"INF\" : String(pos.min_hops_at_entry)\n  ]);\n}\nwhile (holdingsRows.length < 16) {\n  holdingsRows.push(new Array(14).fill(\"\"));\n}\n\n// Build candidate_pool!A2:Q13 (12 rows)\nconst candRows = [];\nfor (const l of (scan.top12_leaders || []).slice(0, 12)) {\n  const pb = Boolean(l.pb_signal_as_of);\n  candRows.push([\n    String(l.ticker || \"\"),\n    \"Graph V1.2 Top-12\",\n    Number(l.close_as_of ?? l.close_at_rebal ?? 0).toFixed(2),\n    \"TRUE\",\n    \"FALSE\",\n    \"NONE\",\n    \"FALSE\",\n    pb ? \"TRUE\" : \"FALSE\",\n    \"W-FRI \" + String(scan.top12_rebalance_date || \"\") + \" Rank #\" + String(l.rank || \"\") + \" | RS20=\" + Number(l.rs20_as_of ?? 0).toFixed(4),\n    (Number(l.comp_score ?? 0) * 100).toFixed(2),\n    Number(l.rs20_as_of ?? l.rs20_at_rebal ?? 0).toFixed(4),\n    Number(l.rs60_at_rebal ?? 0).toFixed(4),\n    \"\",\n    Number(l.sma50_at_rebal ?? 0).toFixed(2),\n    \"\",\n    pb ? \"TRUE\" : \"FALSE\",\n    \"\"\n  ]);\n}\nwhile (candRows.length < 12) {\n  candRows.push(new Array(17).fill(\"\"));\n}\n\nconst sheetBatchBody = {\n  valueInputOption: \"USER_ENTERED\",\n  data: [\n    { range: \"account_state!A2:L2\", values: [acctRow] },\n    { range: \"account_state!A5:N20\", values: holdingsRows },\n    { range: \"candidate_pool!A2:Q13\", values: candRows }\n  ]\n};\n\nconst skipLogBody = {\n  values: [[\n    hktNow,\n    meta.trigger_source || \"schedule_n8n\",\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Skip (\" + skipReason + \"): as_of=\" + asOf + \", prev=\" + prevAsOf,\n    \"Skipped duplicate or holiday run.\" + asOf + \"Skipped duplicate or holiday run.\",\n    \"NONE\",\n    \"grok_activity_log\",\n    \"FALSE\",\n    \"SKIP_HOLIDAY_OR_ALREADY_RAN\"\n  ]]\n};\n\nreturn [{\n  json: {\n    should_skip: shouldSkip,\n    skip_reason: skipReason,\n    as_of: asOf,\n    valid_for_date: asOf ? nextTradingDate(asOf) : \"\",\n    hkt_now: hktNow,\n    trigger_source: meta.trigger_source || \"schedule_n8n\",\n    has_signals: Array.isArray(scan.staged_signals) && scan.staged_signals.length > 0,\n    scan,\n    sheet_batch_body: sheetBatchBody,\n    skip_log_body: skipLogBody\n  }\n}];"
       }
     },
     {
@@ -252,68 +252,6 @@
       }
     },
     {
-      "id": "w1-eod-fmt",
-      "name": "Format EOD Pulse Card",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1980,
-        440
-      ],
-      "parameters": {
-        "jsCode": "const ctx = $('Parse Scan & Idempotency Guard').first().json;\nconst scan = ctx.scan || {};\nconst reg = scan.regime || {};\nconst ps = scan.portfolio_state || {};\nconst leaders = scan.top12_leaders || [];\nconst blocked = scan.blocked_candidates || [];\nconst openPos = scan.open_positions || [];\nconst staged = scan.staged_signals || [];\nconst targetDate = ctx.target_us_open_date || ctx.valid_for_date || \"\";\n\nconst pbWatch = leaders.filter(l => l.pb_signal_as_of).map(l => l.ticker);\nconst top5 = leaders.slice(0, 5).map(l => \"#\" + l.rank + \" \" + l.ticker + \" ($\" + Number(l.close_as_of).toFixed(2) + \")\").join(\", \");\n\nconst volAlerts = [];\nfor (const p of openPos) {\n  const atr = Number(p.atr14 || 0);\n  const move = Math.abs(Number(p.day_move || 0));\n  if (atr > 0 && move >= 1.8 * atr) {\n    const icon = move >= 2.5 * atr ? \"🔴\" : \"🟡\";\n    volAlerts.push(icon + \" \" + p.ticker + \" 單日波幅 \" + (move / atr).toFixed(2) + \"x ATR(14)\");\n  }\n}\n\nconst signalLine = staged.length > 0\n  ? \"• 今日新訊號：\" + staged.length + \" 隻已排隊（\" + staged.map(s => s.ticker).join(\", \") + \"）— 將於 \" + targetDate + \" 12:30–14:00 HKT 推送午間互動決策卡\"\n  : \"• 今日新訊號：0（已同步 account_state 與 candidate_pool，冇落單）\";\n\nconst lines = [\n  \"📊 Book B Gate 2 收市脈搏 (\" + ctx.as_of + \" US Close)\",\n  \"• 大市 Regime：\" + (reg.regime_green ? \"🟢 GREEN\" : \"🔴 RED\") + \" (QQQ $\" + Number(reg.qqq_close || 0).toFixed(2) + \" vs 99% SMA50 $\" + Number(reg.qqq_threshold_99pct || 0).toFixed(2) + \")\",\n  \"• 帳戶 NLV：$\" + Number(ps.nlv_close || 0).toFixed(2) + \" | 現金 $\" + Number(ps.settled_cash_usd || 0).toFixed(2) + \" | SGOV \" + (ps.sgov_qty_held || 0) + \" 股 ($\" + Number(ps.sgov_market_value || 0).toFixed(2) + \")\",\n  \"• 持倉槽位：\" + (ps.untrimmed_open_count || 0) + \"/6 (Graph V1.2 Base 4 + Orthogonal 2)\",\n  \"• Top-12 領袖（Rebal \" + (scan.top12_rebalance_date || \"\") + \"）：\" + top5,\n  \"• Pullback 觀察：\" + (pbWatch.length ? pbWatch.join(\", \") : \"無符合回調訊號\"),\n  \"• Rule A/B 攔截：\" + (blocked.length ? blocked.map(b => b.ticker + \"(\" + b.reason_code + \")\").join(\", \") : \"無\"),\n  \"• 持倉波幅警示（>=1.8x ATR14）：\" + (volAlerts.length ? volAlerts.join(\"；\") : \"無\"),\n  signalLine\n];\n\nconst logBody = {\n  values: [[\n    ctx.hkt_now,\n    ctx.trigger_source,\n    \"GATE2_POST_CLOSE_SCAN\",\n    \"\",\n    \"Synced account_state & candidate_pool for \" + ctx.as_of + \"; \" + staged.length + \" staged signal(s) queued for \" + targetDate + \" 12:30 HKT; sent EOD pulse\",\n    \"收市掃描完成（\" + ctx.as_of + \"），大市 \" + (reg.regime_green ? \"GREEN\" : \"RED\") + \"，NLV $\" + Number(ps.nlv_close || 0).toFixed(2) + \"，\" + (staged.length > 0 ? staged.length + \" 隻新訊號已排隊待 12:30 HKT 午間決策。\" : \"今日冇新訊號，冇落單。\"),\n    \"NONE\",\n    \"account_state, candidate_pool, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{ json: { tg_text: lines.join(\"\\n\"), log_body: logBody } }];"
-      }
-    },
-    {
-      "id": "w1-eod-tg",
-      "name": "Send EOD Pulse Telegram",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        2220,
-        440
-      ],
-      "parameters": {
-        "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "={{ $json.tg_text }}",
-        "additionalFields": {}
-      },
-      "credentials": {
-        "telegramApi": {
-          "id": "REPLACE_CREDENTIAL_ID",
-          "name": "telegramApi"
-        }
-      }
-    },
-    {
-      "id": "w1-eod-log",
-      "name": "Log EOD Pulse to grok_activity_log",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        2460,
-        440
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/grok_activity_log!A:J:append?valueInputOption=USER_ENTERED",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "googleSheetsOAuth2Api",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($('Format EOD Pulse Card').first().json.log_body) }}",
-        "options": {
-          "timeout": 30000
-        }
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "REPLACE_CREDENTIAL_ID",
-          "name": "googleSheetsOAuth2Api"
-        }
-      }
-    },
-    {
       "id": "w1-expand-sig",
       "name": "Expand Staged Signals",
       "type": "n8n-nodes-base.code",
@@ -394,7 +332,7 @@
         160
       ],
       "parameters": {
-        "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst earnRes = $('Tavily Earnings Search').item.json || {};\nconst newsRes = $('Tavily News Search').item.json || {};\n\nconst earnSnippets = (earnRes.results || []).slice(0, 4).map(r => \"- \" + (r.title || \"\") + \": \" + String(r.content || \"\").slice(0, 260)).join(\"\\n\") || \"(no results)\";\nconst newsSnippets = (newsRes.results || []).slice(0, 4).map(r => \"- \" + (r.title || \"\") + \": \" + String(r.content || \"\").slice(0, 260)).join(\"\\n\") || \"(no results)\";\n\nconst systemPrompt = \"You are a strict read-only equity risk classifier for Book B Gate 2. Output ONLY valid JSON with keys: risk_badge ('RED'|'YELLOW'|'GREEN'), earnings_within_5d (boolean), note_zh_hk (concise 2-line Hong Kong Cantonese risk note). Rules: RED if candidate or core 1-hop neighbor reports earnings within 5 US trading days OR active guidance cut / regulatory probe / trading halt; YELLOW if slot_tier is ORTHOGONAL_5_6 OR major 1-hop 72h news without earnings collision OR 1-day move >= 1.5x ATR14; GREEN if BASE_1_4 with no 5-day earnings collision and clean 72h news. Never suggest changing qty, limit_price, stop_ref, slot_tier, or min_hops.\";\n\nconst userPrompt = [\n  \"As-of date: \" + sig.as_of,\n  \"Ticker: \" + sig.ticker + \" (\" + sig.side + \", slot_tier=\" + sig.slot_tier + \", min_hops=\" + sig.min_hops + \")\",\n  \"1-hop commercial neighbors: \" + (sig.commercial_neighbors.join(\", \") || \"None\"),\n  \"Earnings search results:\\n\" + earnSnippets,\n  \"72h news search results:\\n\" + newsSnippets\n].join(\"\\n\\n\");\n\nreturn [{\n  json: {\n    ...sig,\n    ollama_body: {\n      model: \"deepseek-v4.1-flash\",\n      temperature: 0.1,\n      stream: false,\n      format: \"json\",\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: userPrompt }\n      ]\n    }\n  }\n}];"
+        "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst earnRes = $('Tavily Earnings Search').item.json || {};\nconst newsRes = $('Tavily News Search').item.json || {};\n\nconst earnSnippets = (earnRes.results || []).slice(0, 4).map(r => \"- \" + (r.title || \"\") + \": \" + String(r.content || \"\").slice(0, 260)).join(\"\\n\") || \"(no results)\";\nconst newsSnippets = (newsRes.results || []).slice(0, 4).map(r => \"- \" + (r.title || \"\") + \": \" + String(r.content || \"\").slice(0, 260)).join(\"\\n\") || \"(no results)\";\n\nconst systemPrompt = [\n  \"You are a strict read-only equity risk coach for Book B Gate 2 (Paper Validation).\",\n  \"Respond ONLY in English. Output ONLY valid JSON with these exact keys:\",\n  \"- risk_tier: 'GREEN' | 'YELLOW' | 'RED'\",\n  \"- earnings_within_5d: boolean\",\n  \"- pullback_reason_en: exactly 1 concise English sentence explaining whether this looks like a healthy EMA20 pullback or negative company-specific news\",\n  \"- catalyst_check_en: exactly 1 concise English sentence covering 5-day earnings timing and 1-hop commercial peer risk\",\n  \"- coach_action_en: 'RECOMMEND APPROVE' | 'REVIEW CAREFULLY' | 'RECOMMEND SKIP'\",\n  \"Rules: RED + RECOMMEND SKIP if candidate or core 1-hop peer reports earnings within 5 US trading days OR active guidance cut / regulatory probe / trading halt; YELLOW + REVIEW CAREFULLY if slot is Orthogonal (5-6) OR major 1-hop 72h news without earnings collision OR 1-day move >= 1.5x ATR14; GREEN + RECOMMEND APPROVE if Base slot (1-4) with no 5-day earnings collision and clean 72h news.\",\n  \"Never suggest changing share quantity, limit price, stop price, slot tier, or graph hops. Zero Chinese characters.\"\n].join(\"\\n\");\n\nconst userPrompt = [\n  \"As-of date: \" + sig.as_of,\n  \"Ticker: \" + sig.ticker + \" (\" + sig.side + \", slot=\" + (sig.slot_tier === \"ORTHOGONAL_5_6\" ? \"Orthogonal 5-6\" : \"Base 1-4\") + \", min hops=\" + sig.min_hops + \")\",\n  \"1-hop commercial peers: \" + (sig.commercial_neighbors.join(\", \") || \"None\"),\n  \"Earnings search results:\\n\" + earnSnippets,\n  \"72h news search results:\\n\" + newsSnippets\n].join(\"\\n\\n\");\n\nreturn [{\n  json: {\n    ...sig,\n    ollama_body: {\n      model: \"deepseek-v4.1-flash\",\n      temperature: 0.1,\n      options: { temperature: 0.1 },\n      stream: false,\n      format: \"json\",\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: userPrompt }\n      ]\n    }\n  }\n}];"
       }
     },
     {
@@ -436,7 +374,7 @@
         160
       ],
       "parameters": {
-        "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst llmResp = $input.item.json || {};\nlet parsed = { risk_badge: \"YELLOW\", earnings_within_5d: false, note_zh_hk: \"未能完成自動新聞分類，請人手覆核業績日期同 72 小時新聞。\" };\ntry {\n  const raw = (llmResp.message && llmResp.message.content) || llmResp.response || \"\";\n  if (raw) {\n    const obj = JSON.parse(raw);\n    parsed = {\n      risk_badge: String(obj.risk_badge || \"YELLOW\").toUpperCase(),\n      earnings_within_5d: Boolean(obj.earnings_within_5d),\n      note_zh_hk: String(obj.note_zh_hk || parsed.note_zh_hk).trim()\n    };\n  }\n} catch (e) {}\n\n// Deterministic floor (LLM can never downgrade risk or alter qty/limit_price/stop_ref/slot_tier/min_hops)\nlet badge = parsed.risk_badge;\nif (![\"RED\", \"YELLOW\", \"GREEN\"].includes(badge)) badge = \"YELLOW\";\n\nif (parsed.earnings_within_5d) {\n  badge = \"RED\";\n} else if (badge === \"GREEN\") {\n  const bigMove = sig.atr14 > 0 && Math.abs(sig.day_move || 0) >= 1.5 * sig.atr14;\n  if (sig.slot_tier === \"ORTHOGONAL_5_6\" || bigMove) {\n    badge = \"YELLOW\";\n  }\n}\n\nconst bannerMap = {\n  RED: \"🔴 [裂口高危預警：建議拒絕]\",\n  YELLOW: \"🟡 [留意鏈上動態：審慎覆核]\",\n  GREEN: \"🟢 [標準合規訊號：正常執行]\"\n};\nconst banner = bannerMap[badge];\nconst reasonZhHk = banner + \" \" + parsed.note_zh_hk;\nconst targetUsOpenDate = sig.target_us_open_date || sig.valid_for_date;\n\n// daily_orders!A:Y (25 columns: A:Q preserved + R:Y additive)\nconst orderRow = [\n  sig.signal_id,                                                                 // A: signal_id\n  sig.hkt_now.slice(0, 16),                                                      // B: created_at_hkt\n  targetUsOpenDate,                                                              // C: valid_for_date\n  \"B\",                                                                           // D: book\n  \"SAT_70\",                                                                      // E: leg_type\n  sig.ticker,                                                                    // F: ticker\n  sig.side,                                                                      // G: side\n  String(sig.qty),                                                               // H: qty\n  \"LIMIT\",                                                                       // I: order_type\n  Number(sig.limit_price).toFixed(2),                                            // J: limit_price\n  sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"\",                    // K: stop_ref\n  reasonZhHk,                                                                    // L: reason_zh_hk\n  \"PENDING_APPROVAL\",                                                            // M: status\n  \"\",                                                                            // N: exec_note\n  sig.slot_tier,                                                                 // O: slot_tier\n  sig.min_hops,                                                                  // P: min_hops\n  sig.graph_reason_code,                                                         // Q: graph_reason_code\n  targetUsOpenDate,                                                              // R: target_us_open_date\n  \"PENDING\",                                                                     // S: decision_actor\n  badge,                                                                         // T: risk_tier\n  Number(sig.ref_close).toFixed(2),                                              // U: ref_close (true ref_close)\n  sig.comp_score !== \"\" && sig.comp_score !== null && sig.comp_score !== undefined ? String(sig.comp_score) : \"\", // V: comp_score\n  \"\",                                                                            // W: telegram_message_id (filled at 12:30 HKT)\n  \"\",                                                                            // X: auto_reason_code\n  \"\"                                                                             // Y: ev_score\n];\n\nconst logRow = [\n  sig.hkt_now,\n  sig.trigger_source,\n  \"GATE2_STAGE_SIGNAL\",\n  sig.signal_id,\n  \"Staged \" + sig.ticker + \" \" + sig.side + \" \" + sig.qty + \" @ ref $\" + Number(sig.ref_close).toFixed(2) + \" [\" + badge + \"] for \" + targetUsOpenDate + \" 12:30 HKT lunch window\",\n  banner + \" 已將 \" + sig.ticker + \" 排隊至 daily_orders（target_us_open_date=\" + targetUsOpenDate + \"），將於 12:30–14:00 HKT 推送午間決策卡。\",\n  \"NONE\",\n  \"account_state, candidate_pool, daily_orders, grok_activity_log\",\n  \"FALSE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    signal_id: sig.signal_id,\n    badge,\n    banner,\n    target_us_open_date: targetUsOpenDate,\n    order_append_body: { values: [orderRow] },\n    log_append_body: { values: [logRow] }\n  }\n}];"
+        "jsCode": "const sig = $('Expand Staged Signals').item.json;\nconst llmResp = $input.item.json || {};\nlet parsed = {\n  risk_tier: \"YELLOW\",\n  earnings_within_5d: false,\n  pullback_reason_en: \"Automated news classification was unavailable; review the pullback and recent headlines manually.\",\n  catalyst_check_en: \"Confirm no earnings release within the next 5 US trading days and check 1-hop peers.\",\n  coach_action_en: \"REVIEW CAREFULLY\"\n};\ntry {\n  const raw = (llmResp.message && llmResp.message.content) || llmResp.response || \"\";\n  if (raw) {\n    const obj = JSON.parse(raw);\n    const tier = String(obj.risk_tier || obj.risk_badge || \"YELLOW\").toUpperCase();\n    const action = String(obj.coach_action_en || \"\").toUpperCase().trim();\n    parsed = {\n      risk_tier: [\"RED\", \"YELLOW\", \"GREEN\"].includes(tier) ? tier : \"YELLOW\",\n      earnings_within_5d: Boolean(obj.earnings_within_5d),\n      pullback_reason_en: String(obj.pullback_reason_en || parsed.pullback_reason_en).replace(/[\\u4e00-\\u9fff]/g, \"\").trim() || parsed.pullback_reason_en,\n      catalyst_check_en: String(obj.catalyst_check_en || parsed.catalyst_check_en).replace(/[\\u4e00-\\u9fff]/g, \"\").trim() || parsed.catalyst_check_en,\n      coach_action_en: [\"RECOMMEND APPROVE\", \"REVIEW CAREFULLY\", \"RECOMMEND SKIP\"].includes(action) ? action : (tier === \"RED\" ? \"RECOMMEND SKIP\" : tier === \"GREEN\" ? \"RECOMMEND APPROVE\" : \"REVIEW CAREFULLY\")\n    };\n  }\n} catch (e) {}\n\n// Deterministic floor (LLM can never downgrade risk or alter qty/limit/stop/slot/hops)\nlet badge = parsed.risk_tier;\nlet coachAction = parsed.coach_action_en;\nif (parsed.earnings_within_5d) {\n  badge = \"RED\";\n  coachAction = \"RECOMMEND SKIP\";\n} else if (badge === \"GREEN\") {\n  const bigMove = sig.atr14 > 0 && Math.abs(sig.day_move || 0) >= 1.5 * sig.atr14;\n  if (sig.slot_tier === \"ORTHOGONAL_5_6\" || bigMove) {\n    badge = \"YELLOW\";\n    coachAction = \"REVIEW CAREFULLY\";\n  }\n}\nif (badge === \"RED\") coachAction = \"RECOMMEND SKIP\";\n\nconst coachPayload = {\n  risk_tier: badge,\n  earnings_within_5d: parsed.earnings_within_5d,\n  pullback_reason_en: parsed.pullback_reason_en,\n  catalyst_check_en: parsed.catalyst_check_en,\n  coach_action_en: coachAction\n};\nconst coachJsonStr = JSON.stringify(coachPayload);\nconst targetUsOpenDate = sig.target_us_open_date || sig.valid_for_date;\n\n// daily_orders!A:Y (25 columns preserved; col L carries structured English coach JSON)\nconst orderRow = [\n  sig.signal_id,\n  sig.hkt_now.slice(0, 16),\n  targetUsOpenDate,\n  \"B\",\n  \"SAT_70\",\n  sig.ticker,\n  sig.side,\n  String(sig.qty),\n  \"LIMIT\",\n  Number(sig.limit_price).toFixed(2),\n  sig.stop_ref !== \"\" ? Number(sig.stop_ref).toFixed(2) : \"\",\n  coachJsonStr,\n  \"PENDING_APPROVAL\",\n  \"\",\n  sig.slot_tier,\n  sig.min_hops,\n  sig.graph_reason_code,\n  targetUsOpenDate,\n  \"PENDING\",\n  badge,\n  Number(sig.ref_close).toFixed(2),\n  sig.comp_score !== \"\" && sig.comp_score !== null && sig.comp_score !== undefined ? String(sig.comp_score) : \"\",\n  \"\",\n  \"\",\n  \"\"\n];\n\nconst logRow = [\n  sig.hkt_now,\n  sig.trigger_source,\n  \"GATE2_STAGE_SIGNAL\",\n  sig.signal_id,\n  \"Staged \" + sig.ticker + \" \" + sig.side + \" \" + sig.qty + \" @ ref $\" + Number(sig.ref_close).toFixed(2) + \" [\" + badge + \"] for \" + targetUsOpenDate + \" 12:30 HKT lunch window\",\n  \"[\" + badge + \"] Queued \" + sig.ticker + \" for US open \" + targetUsOpenDate + \" (12:30-14:00 HKT decision window). Coach: \" + coachAction + \".\",\n  \"NONE\",\n  \"account_state, candidate_pool, daily_orders, grok_activity_log\",\n  \"FALSE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    signal_id: sig.signal_id,\n    badge,\n    coach: coachPayload,\n    target_us_open_date: targetUsOpenDate,\n    order_append_body: { values: [orderRow] },\n    log_append_body: { values: [logRow] }\n  }\n}];"
       }
     },
     {
@@ -583,7 +521,7 @@
         660
       ],
       "parameters": {
-        "jsCode": "const prep = $('Gate 3: Build Idempotent State JSON').first().json;\nconst sshOut = $input.first().json || {};\nconst rawStdout = String(sshOut.stdout || \"\").trim();\nconst s = rawStdout.indexOf(\"{\");\nif (s < 0) {\n  throw new Error(\"gate3_readiness_service.py did not return JSON stdout: \" + rawStdout.slice(0, 400));\n}\nconst result = JSON.parse(rawStdout.slice(s));\nconst scorecard = result.scorecard || {};\nconst fallbackBriefing = (result.daily_briefing && result.daily_briefing.briefing) ? String(result.daily_briefing.briefing) : \"\";\n\nconst systemPrompt = [\n  \"You are the read-only Gate-3 Real-Money Readiness Auditor for Book B (96-Stock Deterministic Trading Factory, Graph V1.2).\",\n  \"Format the exact JSON scorecard into a concise Traditional Chinese (繁體中文) + English Telegram Readiness Card:\",\n  \"- Line 1: Status header with emoji (🟡 if ACCUMULATING_GATE2_EVIDENCE, 🟢 if READY_FOR_HUMAN_GATE3_REVIEW, 🔴 if HOLD_PAPER_CIRCUIT_BREAKER), title 'Book B Gate-3 實盤準備度日報', and 'As of <as_of_date>'.\",\n  \"- Exactly 4 concise bullet lines (•) covering:\",\n  \"  1) Verdict, readiness_score_pct, and broker_mode (paper_only).\",\n  \"  2) Window & Sample progress: paper_trading_days/63, closed_equity_trades/20, orthogonal_5_6_trades/6.\",\n  \"  3) Performance & Execution Drift: NLV & net_return_pct, Profit Factor vs 1.20x, Mean Slippage vs 15 bps cap, MaxDD vs -8.0% cap, ops_error_count.\",\n  \"  4) Remaining active_blockers before human Gate-3 real-money review.\",\n  \"STRICT RULES: Never alter or invent any number, never override the verdict or gate booleans, and never recommend bypassing any failed gate. Output plain text only (no Markdown code fences).\"\n].join(\"\\n\");\n\nreturn [{\n  json: {\n    as_of_date: scorecard.as_of_date || prep.as_of_date,\n    hkt_now: prep.hkt_now,\n    trigger_source: prep.trigger_source,\n    state_obj: prep.state_obj,\n    scorecard,\n    fallback_briefing: fallbackBriefing,\n    ollama_body: {\n      model: \"deepseek-v4.1-flash\",\n      stream: false,\n      options: { temperature: 0.1 },\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: JSON.stringify(scorecard, null, 2) }\n      ]\n    }\n  }\n}];"
+        "jsCode": "const prep = $('Gate 3: Build Idempotent State JSON').first().json;\nconst sshOut = $input.first().json || {};\nconst rawStdout = String(sshOut.stdout || \"\").trim();\nconst s = rawStdout.indexOf(\"{\");\nif (s < 0) {\n  throw new Error(\"gate3_readiness_service.py did not return JSON stdout: \" + rawStdout.slice(0, 400));\n}\nconst result = JSON.parse(rawStdout.slice(s));\nconst scorecard = result.scorecard || {};\nconst fallbackBriefing = (result.daily_briefing && result.daily_briefing.briefing) ? String(result.daily_briefing.briefing) : \"\";\n\nconst systemPrompt = [\n  \"You are the read-only Gate-3 Real-Money Readiness Auditor for Book B (Paper Validation).\",\n  \"Write a concise 100% English plain-text summary (no Chinese characters, no raw snake_case identifiers, no markdown fences):\",\n  \"- Line 1: Book B Gate-3 Readiness Summary (As of <date>)\",\n  \"- 3 short bullet lines covering readiness percentage, trading days & closed trades progress, and remaining blockers.\",\n  \"Never alter or invent any number and never recommend bypassing any gate.\"\n].join(\"\\n\");\n\nreturn [{\n  json: {\n    as_of_date: scorecard.as_of_date || prep.as_of_date,\n    hkt_now: prep.hkt_now,\n    trigger_source: prep.trigger_source,\n    state_obj: prep.state_obj,\n    scorecard,\n    fallback_briefing: fallbackBriefing,\n    ollama_body: {\n      model: \"deepseek-v4.1-flash\",\n      stream: false,\n      temperature: 0.1,\n      options: { temperature: 0.1 },\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: JSON.stringify(scorecard, null, 2) }\n      ]\n    }\n  }\n}];"
       }
     },
     {
@@ -625,28 +563,7 @@
         660
       ],
       "parameters": {
-        "jsCode": "const ctx = $('Gate 3: Parse Scorecard & Build Ollama Prompt').first().json;\nconst llmResp = $input.first()?.json || {};\nconst sc = ctx.scorecard || {};\nconst m = sc.metrics || {};\n\nlet tgText = \"\";\nlet briefingSource = \"deterministic_fallback\";\n\ntry {\n  if (!llmResp.error) {\n    const content = String((llmResp.message && llmResp.message.content) || llmResp.response || \"\").trim();\n    if (content && content.length >= 20) {\n      tgText = content;\n      briefingSource = \"ollama_cloud:deepseek-v4.1-flash\";\n    }\n  }\n} catch (e) {}\n\nif (!tgText) {\n  tgText = ctx.fallback_briefing || (\n    \"🟡 GATE 2 PAPER VALIDATION IN PROGRESS | As of \" + String(sc.as_of_date || ctx.as_of_date) +\n    \"\\n• Readiness Score: \" + String(sc.readiness_score_pct ?? \"N/A\") + \"% (Mode: paper_only)\"\n  );\n  briefingSource = \"deterministic_fallback\";\n}\n\nconst blockers = Array.isArray(sc.active_blockers) ? sc.active_blockers : [];\nconst blockersStr = blockers.length ? blockers.join(\", \") : \"NONE\";\n\nconst logRow = [\n  ctx.hkt_now,\n  ctx.trigger_source,\n  \"GATE3_READINESS_AUDIT\",\n  String(sc.as_of_date || ctx.as_of_date),\n  \"as_of=\" + String(sc.as_of_date || ctx.as_of_date) +\n    \" | readiness_score_pct=\" + String(sc.readiness_score_pct) + \"%\" +\n    \" | verdict=\" + String(sc.verdict) +\n    \" | days=\" + String(m.paper_trading_days) + \"/\" + String(m.target_trading_days) +\n    \" | blockers=\" + blockersStr +\n    \" | briefing_src=\" + briefingSource,\n  \"Gate-3 實盤準備度審計（\" + String(sc.as_of_date || ctx.as_of_date) + \"）：準備度 \" +\n    String(sc.readiness_score_pct) + \"%（\" + String(m.paper_trading_days) + \"/\" + String(m.target_trading_days) +\n    \" 交易日），結論 \" + String(sc.verdict) + \"，尚欠門檻：\" + blockersStr + \"（維持 paper_only）。\",\n  \"NONE\",\n  \"gate2_readiness_state.json, grok_activity_log\",\n  sc.eligible_for_gate3 ? \"TRUE\" : \"FALSE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    as_of_date: sc.as_of_date || ctx.as_of_date,\n    readiness_score_pct: sc.readiness_score_pct,\n    verdict: sc.verdict,\n    paper_trading_days: m.paper_trading_days,\n    active_blockers: blockers,\n    briefing_source: briefingSource,\n    daily_nlvs: ctx.state_obj ? ctx.state_obj.daily_nlvs : [],\n    tg_text: tgText,\n    log_body: { values: [logRow] }\n  }\n}];"
-      }
-    },
-    {
-      "id": "w1-g3-tg",
-      "name": "Gate 3: Send Readiness Card Telegram",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        3400,
-        660
-      ],
-      "parameters": {
-        "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "={{ $json.tg_text }}",
-        "additionalFields": {}
-      },
-      "credentials": {
-        "telegramApi": {
-          "id": "REPLACE_CREDENTIAL_ID",
-          "name": "telegramApi"
-        }
+        "jsCode": "const ctx = $('Gate 3: Parse Scorecard & Build Ollama Prompt').first().json;\nconst llmResp = $input.first()?.json || {};\nconst sc = ctx.scorecard || {};\nconst m = sc.metrics || {};\n\nconst esc = (s) => String(s || \"\").replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\nconst asOf = String(sc.as_of_date || ctx.as_of_date || \"\");\nconst readinessPct = sc.readiness_score_pct ?? \"N/A\";\nconst days = m.paper_trading_days ?? 0;\nconst targetDays = m.target_trading_days ?? 63;\n\nlet briefingSource = \"deterministic_fallback\";\ntry {\n  if (!llmResp.error) {\n    const content = String((llmResp.message && llmResp.message.content) || llmResp.response || \"\").trim();\n    if (content && content.length >= 20) {\n      briefingSource = \"ollama_cloud:deepseek-v4.1-flash\";\n    }\n  }\n} catch (e) {}\n\nconst blockers = Array.isArray(sc.active_blockers) ? sc.active_blockers : [];\nconst blockersStr = blockers.length ? blockers.join(\", \") : \"None\";\nconst fallbackHtml = [\n  \"<b>Book B Morning Dashboard</b> | Settlement \" + esc(asOf),\n  \"<code>PAPER ONLY</code>\",\n  \"\",\n  \"Real-Trade Readiness: <b>\" + esc(readinessPct) + \"%</b> (\" + esc(days) + \" / \" + esc(targetDays) + \" trading days)\",\n  \"<i>(Chart image unavailable; sent HTML summary fallback.)</i>\"\n].join(\"\\n\");\n\nconst logRow = [\n  ctx.hkt_now,\n  ctx.trigger_source,\n  \"GATE3_READINESS_AUDIT\",\n  asOf,\n  \"as_of=\" + asOf + \" | readiness=\" + readinessPct + \"% | days=\" + days + \"/\" + targetDays + \" | blockers=\" + blockersStr + \" | briefing_src=\" + briefingSource,\n  \"Gate-3 readiness audit (\" + asOf + \"): \" + readinessPct + \"% ready (\" + days + \"/\" + targetDays + \" trading days), mode Paper Only.\",\n  \"NONE\",\n  \"gate2_readiness_state.json, grok_activity_log\",\n  sc.eligible_for_gate3 ? \"TRUE\" : \"FALSE\",\n  \"OK\"\n];\n\nreturn [{\n  json: {\n    as_of_date: asOf,\n    readiness_score_pct: readinessPct,\n    paper_trading_days: days,\n    active_blockers: blockers,\n    briefing_source: briefingSource,\n    fallback_html: fallbackHtml,\n    log_body: { values: [logRow] }\n  }\n}];"
       }
     },
     {
@@ -674,6 +591,128 @@
         "googleSheetsOAuth2Api": {
           "id": "REPLACE_CREDENTIAL_ID",
           "name": "googleSheetsOAuth2Api"
+        }
+      }
+    },
+    {
+      "id": "wf1-morning-ssh",
+      "name": "Morning Card: Render PNG via SSH",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        520
+      ],
+      "parameters": {
+        "command": "/opt/book-b/.venv/bin/python -c \"import base64,json,pathlib,subprocess,sys; p=subprocess.run(['/opt/book-b/.venv/bin/python','/opt/book-b/render_telegram_cards.py','--mode','morning_dashboard','--out-png','/tmp/bookb_morning.png'],capture_output=True,text=True); raw=(p.stdout or '').strip(); ok=(p.returncode==0 and '{' in raw); meta=json.loads(raw[raw.index('{'):]) if ok else {}; b64=base64.b64encode(pathlib.Path(meta['png_path']).read_bytes()).decode('ascii') if (ok and pathlib.Path(meta.get('png_path','')).exists()) else ''; print(json.dumps({'ok':bool(ok and b64),'meta':meta,'png_b64':b64,'error':'' if (ok and b64) else (p.stderr or raw)[-400:]}))\"",
+        "authentication": "privateKey"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "sshPrivateKey"
+        }
+      }
+    },
+    {
+      "id": "wf1-morning-bin",
+      "name": "Morning Card: Prepare Binary & Caption",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const audit = $('Gate 3: Format Card & Audit Row').first().json;\nconst sshOut = $input.first()?.json || {};\nconst raw = String(sshOut.stdout || \"\").trim();\nlet parsed = { ok: false, meta: {}, png_b64: \"\", error: \"Empty SSH output\" };\ntry {\n  const s = raw.indexOf(\"{\");\n  if (s >= 0) parsed = JSON.parse(raw.slice(s));\n} catch (e) {\n  parsed.error = String(e.message || e);\n}\n\nif (parsed.ok && parsed.png_b64 && parsed.meta && parsed.meta.html_caption) {\n  const buf = Buffer.from(parsed.png_b64, \"base64\");\n  const bin = await this.helpers.prepareBinaryData(buf, \"bookb_morning.png\", \"image/png\");\n  return [{\n    json: {\n      png_ok: true,\n      html_caption: String(parsed.meta.html_caption),\n      fallback_html: audit.fallback_html,\n      log_body: audit.log_body\n    },\n    binary: { data: bin }\n  }];\n}\n\nreturn [{\n  json: {\n    png_ok: false,\n    render_error: parsed.error || \"PNG render failed\",\n    fallback_html: audit.fallback_html,\n    log_body: audit.log_body\n  }\n}];"
+      }
+    },
+    {
+      "id": "wf1-morning-if",
+      "name": "Morning Card: If PNG Ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3120,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-png-ok",
+              "leftValue": "={{ $json.png_ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf1-morning-photo",
+      "name": "Morning Card: Send Photo Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3380,
+        440
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendPhoto",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "={{ $json.html_caption }}",
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
+        }
+      }
+    },
+    {
+      "id": "wf1-morning-fallback",
+      "name": "Morning Card: Fallback HTML Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3380,
+        620
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.fallback_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
         }
       }
     }
@@ -783,11 +822,6 @@
             "index": 0
           },
           {
-            "node": "Format EOD Pulse Card",
-            "type": "main",
-            "index": 0
-          },
-          {
             "node": "Gate 3: Read Sheet State",
             "type": "main",
             "index": 0
@@ -805,28 +839,6 @@
           }
         ],
         []
-      ]
-    },
-    "Format EOD Pulse Card": {
-      "main": [
-        [
-          {
-            "node": "Send EOD Pulse Telegram",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send EOD Pulse Telegram": {
-      "main": [
-        [
-          {
-            "node": "Log EOD Pulse to grok_activity_log",
-            "type": "main",
-            "index": 0
-          }
-        ]
       ]
     },
     "Expand Staged Signals": {
@@ -976,14 +988,65 @@
       "main": [
         [
           {
-            "node": "Gate 3: Send Readiness Card Telegram",
+            "node": "Morning Card: Render PNG via SSH",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Gate 3: Send Readiness Card Telegram": {
+    "Morning Card: Render PNG via SSH": {
+      "main": [
+        [
+          {
+            "node": "Morning Card: Prepare Binary & Caption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Morning Card: Prepare Binary & Caption": {
+      "main": [
+        [
+          {
+            "node": "Morning Card: If PNG Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Morning Card: If PNG Ready": {
+      "main": [
+        [
+          {
+            "node": "Morning Card: Send Photo Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Morning Card: Fallback HTML Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Morning Card: Send Photo Telegram": {
+      "main": [
+        [
+          {
+            "node": "Gate 3: Log Audit to grok_activity_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Morning Card: Fallback HTML Telegram": {
       "main": [
         [
           {
@@ -1021,8 +1084,8 @@
   "meta": null,
   "nodeGroups": [],
   "pinData": null,
-  "activeVersionId": "c13b7a32-f32c-44ec-b59b-51e6a5a1f173",
-  "versionCounter": 4,
+  "activeVersionId": "9edc2638-c14b-4f0c-a04c-f7e823050f0d",
+  "versionCounter": 8,
   "triggerCount": 2,
   "sourceWorkflowId": null,
   "tags": [],

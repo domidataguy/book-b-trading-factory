@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-26T08:33:43.668Z",
+  "updatedAt": "2026-12-26T10:11:15.183Z",
   "createdAt": "2026-12-24T05:42:49.068Z",
   "id": "USnhZdRmzMrPJ9lq",
   "name": "Book B Gate 2 — Telegram Approval Gate & T+1 Drift Audit",
@@ -18,7 +18,8 @@
       ],
       "parameters": {
         "updates": [
-          "callback_query"
+          "callback_query",
+          "message"
         ],
         "additionalFields": {}
       },
@@ -87,7 +88,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const trig = $('Telegram Callback Trigger').first().json;\nconst cb = trig.callback_query || {};\nconst fromId = Number(cb.from && cb.from.id);\nconst data = String(cb.data || \"\").trim();\nconst chatId = String((cb.message && cb.message.chat && cb.message.chat.id) || \"YOUR_TELEGRAM_CHAT_ID\");\nconst messageId = Number((cb.message && cb.message.message_id) || 0);\nconst origText = String((cb.message && cb.message.text) || \"\");\n\nfunction nowHktString() {\n  const d = new Date(Date.now() + 8 * 3600 * 1000);\n  return d.toISOString().replace(\"T\", \" \").slice(0, 19);\n}\nfunction todayEtString() {\n  return new Intl.DateTimeFormat(\"en-CA\", { timeZone: \"America/New_York\", year: \"numeric\", month: \"2-digit\", day: \"2-digit\" }).format(new Date());\n}\n\nconst hktNow = nowHktString();\nconst todayEt = todayEtString();\nconst m = data.match(/^(g2_ap|g2_rj):([A-Za-z0-9_-]+)$/);\n\nif (fromId !== YOUR_TELEGRAM_CHAT_ID || !m) {\n  return [{ json: { route: \"IGNORE\", reason: \"UNAUTHORIZED_OR_BAD_CALLBACK\" } }];\n}\n\nconst action = m[1];\nconst signalId = m[2];\nconst rows = ($input.first().json && $input.first().json.values) || [];\nlet rowNum = -1;\nlet row = null;\nfor (let i = 1; i < rows.length; i++) {\n  if (String(rows[i][0] || \"\").trim() === signalId) {\n    rowNum = i + 1; // 1-based sheet row\n    row = rows[i];\n  }\n}\n\nif (!row) {\n  return [{ json: { route: \"IGNORE\", reason: \"SIGNAL_NOT_FOUND\", signal_id: signalId } }];\n}\n\nconst validForDate = String(row[2] || \"\").trim();\nconst ticker = String(row[5] || \"\").trim();\nconst side = String(row[6] || \"BUY\").trim().toUpperCase();\nconst qty = Math.floor(Number(row[7] || 0));\nconst limitPrice = Number(row[9] || 0);\nconst status = String(row[12] || \"\").trim();\nconst prevExecNote = String(row[13] || \"\").trim();\n\nif (status !== \"PENDING_APPROVAL\") {\n  return [{ json: { route: \"IGNORE\", reason: \"NOT_PENDING_\" + status, signal_id: signalId } }];\n}\nif (validForDate && todayEt > validForDate) {\n  return [{ json: { route: \"IGNORE\", reason: \"EXPIRED_VALID_FOR_DATE_\" + validForDate, signal_id: signalId } }];\n}\n\nconst isDryRun = signalId.includes(\"-TEST-\");\nlet route = \"IGNORE\";\nif (action === \"g2_rj\") route = \"REJECT\";\nelse if (action === \"g2_ap\" && isDryRun) route = \"DRY_RUN_APPROVE\";\nelse if (action === \"g2_ap\" && !isDryRun && qty >= 1 && limitPrice > 0) route = \"LIVE_PAPER_APPROVE\";\n\nconst alpacaOrderBody = {\n  symbol: ticker,\n  qty: String(qty),\n  side: side.toLowerCase(),\n  type: \"limit\",\n  time_in_force: \"day\",\n  limit_price: limitPrice.toFixed(2),\n  client_order_id: signalId\n};\n\nreturn [{\n  json: {\n    route,\n    signal_id: signalId,\n    row_num: rowNum,\n    ticker,\n    side,\n    qty,\n    limit_price: limitPrice,\n    valid_for_date: validForDate,\n    chat_id: chatId,\n    message_id: messageId,\n    hkt_now: hktNow,\n    prev_exec_note: prevExecNote,\n    edited_reject_text: origText + \"\\n\\n❌ 已拒絕（冇落單）\",\n    edited_dryrun_text: origText + \"\\n\\n✅ [DRY-RUN] 已模擬批准（冇落單）\",\n    edited_submit_text: origText + \"\\n\\n✅ 已送出 Alpaca Paper LIMIT 單\",\n    alpaca_order_body: alpacaOrderBody\n  }\n}];"
+        "jsCode": "const trig = $('Telegram Callback Trigger').first().json;\nconst cb = trig.callback_query || {};\nconst fromId = Number(cb.from && cb.from.id);\nconst data = String(cb.data || \"\").trim();\nconst chatId = String((cb.message && cb.message.chat && cb.message.chat.id) || \"YOUR_TELEGRAM_CHAT_ID\");\nconst messageId = Number((cb.message && cb.message.message_id) || 0);\n\nfunction nowHktString() {\n  const d = new Date(Date.now() + 8 * 3600 * 1000);\n  return d.toISOString().replace(\"T\", \" \").slice(0, 19);\n}\nfunction todayEtString() {\n  return new Intl.DateTimeFormat(\"en-CA\", { timeZone: \"America/New_York\", year: \"numeric\", month: \"2-digit\", day: \"2-digit\" }).format(new Date());\n}\n\nconst hktNow = nowHktString();\nconst todayEt = todayEtString();\nconst m = data.match(/^(g2_ap|g2_rj):([A-Za-z0-9_-]+)$/);\n\nif (fromId !== YOUR_TELEGRAM_CHAT_ID || !m) {\n  return [{ json: { route: \"IGNORE\", reason: \"UNAUTHORIZED_OR_BAD_CALLBACK\" } }];\n}\n\nconst action = m[1];\nconst signalId = m[2];\nconst rows = ($input.first().json && $input.first().json.values) || [];\nlet rowNum = -1;\nlet row = null;\nfor (let i = 1; i < rows.length; i++) {\n  if (String(rows[i][0] || \"\").trim() === signalId) {\n    rowNum = i + 1;\n    row = rows[i];\n  }\n}\n\nif (!row) {\n  return [{ json: { route: \"IGNORE\", reason: \"SIGNAL_NOT_FOUND\", signal_id: signalId } }];\n}\n\nconst validForDate = String(row[17] || row[2] || \"\").trim();\nconst ticker = String(row[5] || \"\").trim();\nconst side = String(row[6] || \"BUY\").trim().toUpperCase();\nconst qty = Math.floor(Number(row[7] || 0));\nconst limitPrice = Number(row[20] || row[9] || 0);\nconst status = String(row[12] || \"\").trim();\nconst prevExecNote = String(row[13] || \"\").trim();\n\nif (status !== \"PENDING_APPROVAL\") {\n  return [{ json: { route: \"IGNORE\", reason: \"NOT_PENDING_\" + status, signal_id: signalId } }];\n}\nif (validForDate && todayEt > validForDate) {\n  return [{ json: { route: \"IGNORE\", reason: \"EXPIRED_VALID_FOR_DATE_\" + validForDate, signal_id: signalId } }];\n}\n\nconst isDryRun = signalId.includes(\"-TEST-\");\nlet route = \"IGNORE\";\nif (action === \"g2_rj\") route = \"REJECT\";\nelse if (action === \"g2_ap\" && isDryRun) route = \"DRY_RUN_APPROVE\";\nelse if (action === \"g2_ap\" && !isDryRun && qty >= 1 && limitPrice > 0) route = \"LIVE_PAPER_APPROVE\";\n\nconst alpacaOrderBody = {\n  symbol: ticker,\n  qty: String(qty),\n  side: side.toLowerCase(),\n  type: \"limit\",\n  time_in_force: \"day\",\n  limit_price: limitPrice.toFixed(2),\n  client_order_id: signalId\n};\n\nconst notional = Math.round(qty * limitPrice).toLocaleString(\"en-US\");\nconst editedRejectHtml = \"❌ <b>Skipped by You</b>\\n<b>\" + ticker + \"</b> (\" + side + \" \" + qty + \" sh, $\" + notional + \") was skipped. Cash retained; no paper order placed.\";\nconst editedDryRunHtml = \"✅ <b>Dry-Run Approved by You</b>\\n<b>\" + ticker + \"</b> (\" + side + \" \" + qty + \" sh @ $\" + limitPrice.toFixed(2) + \") simulated cleanly. Zero broker orders placed.\";\nconst editedSubmitHtml = \"✅ <b>Approved by You — Paper Order Submitted</b>\\n<b>\" + ticker + \"</b> — \" + side + \" <b>\" + qty + \" sh</b> Day Limit @ <b>$\" + limitPrice.toFixed(2) + \"</b> ($\" + notional + \") routed to Alpaca Paper.\";\n\nreturn [{\n  json: {\n    route,\n    signal_id: signalId,\n    row_num: rowNum,\n    ticker,\n    side,\n    qty,\n    limit_price: limitPrice,\n    valid_for_date: validForDate,\n    chat_id: chatId,\n    message_id: messageId,\n    hkt_now: hktNow,\n    prev_exec_note: prevExecNote,\n    edited_reject_text: editedRejectHtml,\n    edited_dryrun_text: editedDryRunHtml,\n    edited_submit_text: editedSubmitHtml,\n    alpaca_order_body: alpacaOrderBody\n  }\n}];"
       }
     },
     {
@@ -217,15 +218,16 @@
         -180
       ],
       "parameters": {
-        "operation": "editMessageText",
+        "resource": "message",
+        "operation": "sendMessage",
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
         "text": "={{ $('Authorize & Match Signal Row').first().json.edited_reject_text }}",
-        "replyMarkup": "inlineKeyboard",
-        "inlineKeyboard": {
-          "rows": []
-        },
-        "additionalFields": {}
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "reply_to_message_id": "={{ $('Authorize & Match Signal Row').first().json.message_id || undefined }}"
+        }
       },
       "credentials": {
         "telegramApi": {
@@ -250,7 +252,7 @@
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_APPROVAL_GATE', $('Authorize & Match Signal Row').first().json.signal_id, 'Dominic rejected signal via Telegram', '❌ 已拒絕（冇落單）', 'NONE', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_APPROVAL_GATE', $('Authorize & Match Signal Row').first().json.signal_id, 'Dominic rejected signal via Telegram', '❌ Logged via Telegram', 'NONE', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
         "options": {
           "timeout": 30000
         }
@@ -300,15 +302,16 @@
         0
       ],
       "parameters": {
-        "operation": "editMessageText",
+        "resource": "message",
+        "operation": "sendMessage",
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
         "text": "={{ $('Authorize & Match Signal Row').first().json.edited_dryrun_text }}",
-        "replyMarkup": "inlineKeyboard",
-        "inlineKeyboard": {
-          "rows": []
-        },
-        "additionalFields": {}
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "reply_to_message_id": "={{ $('Authorize & Match Signal Row').first().json.message_id || undefined }}"
+        }
       },
       "credentials": {
         "telegramApi": {
@@ -333,7 +336,7 @@
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_DRY_RUN_APPROVAL', $('Authorize & Match Signal Row').first().json.signal_id, 'Dry-run card approved (zero broker call)', '✅ [DRY-RUN] 已模擬批准（冇落單）', 'NONE', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_DRY_RUN_APPROVAL', $('Authorize & Match Signal Row').first().json.signal_id, 'Dry-run card approved (zero broker call)', '✅ [DRY-RUN] Logged via Telegram', 'NONE', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
         "options": {
           "timeout": 30000
         }
@@ -411,15 +414,16 @@
         180
       ],
       "parameters": {
-        "operation": "editMessageText",
+        "resource": "message",
+        "operation": "sendMessage",
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "messageId": "={{ $('Authorize & Match Signal Row').first().json.message_id }}",
         "text": "={{ $('Authorize & Match Signal Row').first().json.edited_submit_text }}",
-        "replyMarkup": "inlineKeyboard",
-        "inlineKeyboard": {
-          "rows": []
-        },
-        "additionalFields": {}
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "reply_to_message_id": "={{ $('Authorize & Match Signal Row').first().json.message_id || undefined }}"
+        }
       },
       "credentials": {
         "telegramApi": {
@@ -444,7 +448,7 @@
         "nodeCredentialType": "googleSheetsOAuth2Api",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_APPROVAL_GATE', $('Authorize & Match Signal Row').first().json.signal_id, 'Submitted Alpaca Paper DAY LIMIT order ' + ($('Submit Alpaca Paper LIMIT Order').first().json.id || ''), '✅ 已送出 Alpaca Paper LIMIT 單', 'PAPER_LIMIT_SUBMITTED', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
+        "jsonBody": "={{ JSON.stringify({ values: [[$('Authorize & Match Signal Row').first().json.hkt_now, 'telegram_callback', 'GATE2_APPROVAL_GATE', $('Authorize & Match Signal Row').first().json.signal_id, 'Submitted Alpaca Paper DAY LIMIT order ' + ($('Submit Alpaca Paper LIMIT Order').first().json.id || ''), '✅ Logged via Telegram Alpaca Paper LIMIT Logged via Telegram', 'PAPER_LIMIT_SUBMITTED', 'daily_orders, grok_activity_log', 'FALSE', 'OK']] }) }}",
         "options": {
           "timeout": 30000
         }
@@ -570,7 +574,7 @@
         610
       ],
       "parameters": {
-        "jsCode": "const ord = $('Filter SUBMITTED Orders').item.json;\nconst alp = $input.item.json || {};\nconst alpStatus = String(alp.status || \"\").toLowerCase();\n\nif (alpStatus === \"filled\") {\n  const fillPx = Number(alp.filled_avg_price || 0);\n  const limPx = Number(ord.limit_price || 0);\n  const rawBps = limPx > 0 ? ((fillPx - limPx) / limPx) * 10000 : 0;\n  const slipBps = ord.side === \"SELL\" ? -rawBps : rawBps;\n  const execNote = \"FILLED @ $\" + fillPx.toFixed(4) + \" | slippage_bps=\" + slipBps.toFixed(1) + \" | broker_order_id=\" + String(alp.id || \"\");\n\n  const metaUpdate = {\n    ticker: ord.ticker,\n    side: ord.side,\n    cost_basis: fillPx,\n    active_stop: ord.stop_ref > 0 ? ord.stop_ref : Math.round(fillPx * 0.95 * 100) / 100,\n    slot_tier: ord.slot_tier || \"BASE_1_4\",\n    min_hops_at_entry: ord.min_hops === \"INF\" ? null : (Number.isFinite(Number(ord.min_hops)) ? Number(ord.min_hops) : ord.min_hops),\n    entry_date: ord.today_et\n  };\n  const b64Payload = Buffer.from(JSON.stringify(metaUpdate)).toString(\"base64\");\n  const sshCmd = \"/opt/book-b/.venv/bin/python -c \\\"import json,base64,pathlib; p=pathlib.Path('/opt/book-b/state/positions_meta.json'); d=json.loads(p.read_text()) if p.exists() else {}; u=json.loads(base64.b64decode('\" + b64Payload + \"')); t=u['ticker']; (d.pop(t,None) if u['side']=='SELL' else d.__setitem__(t, {'trimmed':False,'active_stop':u['active_stop'],'cost_basis':u['cost_basis'],'slot_tier':u['slot_tier'],'min_hops_at_entry':u['min_hops_at_entry'],'entry_date':u['entry_date'],'realized_proceeds':0.0})); p.write_text(json.dumps(d,indent=2))\\\"\";\n\n  return [{\n    json: {\n      outcome: \"FILLED\",\n      row_num: ord.row_num,\n      signal_id: ord.signal_id,\n      ticker: ord.ticker,\n      side: ord.side,\n      qty: ord.qty,\n      hkt_now: ord.hkt_now,\n      update_body: { values: [[\"FILLED\", execNote]] },\n      ssh_cmd: sshCmd,\n      tg_text: \"✅ Book B Gate 2 成交回報\\n\" + ord.signal_id + \" | \" + ord.ticker + \" \" + ord.side + \" \" + ord.qty + \" 股\\n\" + execNote + \"\\n已同步 positions_meta.json。\",\n      log_body: {\n        values: [[\n          ord.hkt_now, \"schedule_t1_audit\", \"GATE2_T1_FILL_AUDIT\", ord.signal_id,\n          execNote + \"; synced positions_meta.json\",\n          ord.ticker + \" 已於 Alpaca Paper 成交（$\" + fillPx.toFixed(4) + \"，滑點 \" + slipBps.toFixed(1) + \" bps），已更新 positions_meta.json。\",\n          \"PAPER_FILLED\", \"daily_orders, grok_activity_log\", \"FALSE\", \"OK\"\n        ]]\n      }\n    }\n  }];\n}\n\nconst isExpired = [\"expired\", \"canceled\", \"rejected\"].includes(alpStatus) || (ord.is_eod_check && ord.today_et >= ord.valid_for_date);\nif (isExpired) {\n  const execNote = \"EXPIRED unfilled DAY LIMIT (\" + (alpStatus || \"eod_1605_et\") + \")\";\n  return [{\n    json: {\n      outcome: \"EXPIRED\",\n      row_num: ord.row_num,\n      signal_id: ord.signal_id,\n      ticker: ord.ticker,\n      hkt_now: ord.hkt_now,\n      update_body: { values: [[\"EXPIRED\", execNote]] },\n      log_body: {\n        values: [[\n          ord.hkt_now, \"schedule_t1_audit\", \"GATE2_T1_FILL_AUDIT\", ord.signal_id,\n          execNote,\n          ord.ticker + \" DAY LIMIT 單收市未成交，已標記 EXPIRED。\",\n          \"NONE\", \"daily_orders, grok_activity_log\", \"FALSE\", \"OK\"\n        ]]\n      }\n    }\n  }];\n}\n\nreturn [{ json: { outcome: \"NOOP\", signal_id: ord.signal_id, alpaca_status: alpStatus } }];"
+        "jsCode": "const ord = $('Filter SUBMITTED Orders').item.json;\nconst alp = $input.item.json || {};\nconst alpStatus = String(alp.status || \"\").toLowerCase();\n\nif (alpStatus === \"filled\") {\n  const fillPx = Number(alp.filled_avg_price || 0);\n  const limPx = Number(ord.limit_price || 0);\n  const rawBps = limPx > 0 ? ((fillPx - limPx) / limPx) * 10000 : 0;\n  const slipBps = ord.side === \"SELL\" ? -rawBps : rawBps;\n  const execNote = \"FILLED @ $\" + fillPx.toFixed(4) + \" | slippage_bps=\" + slipBps.toFixed(1) + \" | broker_order_id=\" + String(alp.id || \"\");\n\n  const metaUpdate = {\n    ticker: ord.ticker,\n    side: ord.side,\n    cost_basis: fillPx,\n    active_stop: ord.stop_ref > 0 ? ord.stop_ref : Math.round(fillPx * 0.95 * 100) / 100,\n    slot_tier: ord.slot_tier || \"BASE_1_4\",\n    min_hops_at_entry: ord.min_hops === \"INF\" ? null : (Number.isFinite(Number(ord.min_hops)) ? Number(ord.min_hops) : ord.min_hops),\n    entry_date: ord.today_et\n  };\n  const b64Payload = Buffer.from(JSON.stringify(metaUpdate)).toString(\"base64\");\n  const sshCmd = \"/opt/book-b/.venv/bin/python -c \\\"import json,base64,pathlib; p=pathlib.Path('/opt/book-b/state/positions_meta.json'); d=json.loads(p.read_text()) if p.exists() else {}; u=json.loads(base64.b64decode('\" + b64Payload + \"')); t=u['ticker']; (d.pop(t,None) if u['side']=='SELL' else d.__setitem__(t, {'trimmed':False,'active_stop':u['active_stop'],'cost_basis':u['cost_basis'],'slot_tier':u['slot_tier'],'min_hops_at_entry':u['min_hops_at_entry'],'entry_date':u['entry_date'],'realized_proceeds':0.0})); p.write_text(json.dumps(d,indent=2))\\\"\";\n\n  const tgHtml = [\n    \"✅ <b>Book B Paper Fill Confirmation</b>\",\n    \"<code>PAPER ONLY</code>\",\n    \"\",\n    \"<b>\" + ord.ticker + \"</b> — \" + ord.side + \" <b>\" + ord.qty + \" sh</b> filled at <b>$\" + fillPx.toFixed(2) + \"</b>\",\n    \"Execution slippage: <b>\" + (slipBps >= 0 ? \"+\" : \"\") + slipBps.toFixed(1) + \" bps</b> vs limit $\" + limPx.toFixed(2),\n    \"Position tracking records updated cleanly.\"\n  ].join(\"\\n\");\n\n  return [{\n    json: {\n      outcome: \"FILLED\",\n      row_num: ord.row_num,\n      signal_id: ord.signal_id,\n      ticker: ord.ticker,\n      side: ord.side,\n      qty: ord.qty,\n      hkt_now: ord.hkt_now,\n      update_body: { values: [[\"FILLED\", execNote]] },\n      ssh_cmd: sshCmd,\n      tg_text: tgHtml,\n      log_body: {\n        values: [[\n          ord.hkt_now, \"schedule_t1_audit\", \"GATE2_T1_FILL_AUDIT\", ord.signal_id,\n          execNote + \"; synced positions metadata\",\n          ord.ticker + \" filled on Alpaca Paper at $\" + fillPx.toFixed(4) + \" (slippage \" + slipBps.toFixed(1) + \" bps).\",\n          \"PAPER_FILLED\", \"daily_orders, grok_activity_log\", \"FALSE\", \"OK\"\n        ]]\n      }\n    }\n  }];\n}\n\nconst isExpired = [\"expired\", \"canceled\", \"rejected\"].includes(alpStatus) || (ord.is_eod_check && ord.today_et >= ord.valid_for_date);\nif (isExpired) {\n  const execNote = \"EXPIRED unfilled DAY LIMIT (\" + (alpStatus || \"eod_1605_et\") + \")\";\n  return [{\n    json: {\n      outcome: \"EXPIRED\",\n      row_num: ord.row_num,\n      signal_id: ord.signal_id,\n      ticker: ord.ticker,\n      hkt_now: ord.hkt_now,\n      update_body: { values: [[\"EXPIRED\", execNote]] },\n      log_body: {\n        values: [[\n          ord.hkt_now, \"schedule_t1_audit\", \"GATE2_T1_FILL_AUDIT\", ord.signal_id,\n          execNote,\n          ord.ticker + \" unfilled Day Limit order expired at market close.\",\n          \"NONE\", \"daily_orders, grok_activity_log\", \"FALSE\", \"OK\"\n        ]]\n      }\n    }\n  }];\n}\n\nreturn [{ json: { outcome: \"NOOP\", signal_id: ord.signal_id, alpaca_status: alpStatus } }];"
       }
     },
     {
@@ -696,9 +700,15 @@
         520
       ],
       "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
         "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "text": "={{ $('Evaluate Fill & Slippage').item.json.tg_text }}",
-        "additionalFields": {}
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
       },
       "credentials": {
         "telegramApi": {
@@ -790,6 +800,206 @@
           "name": "googleSheetsOAuth2Api"
         }
       }
+    },
+    {
+      "id": "wf2-classify-tg",
+      "name": "Classify Telegram Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const u = $input.first()?.json || {};\nif (u.callback_query && u.callback_query.id) {\n  return [{ json: { ...u, update_kind: \"CALLBACK\" } }];\n}\nconst msg = u.message || {};\nconst chatId = String((msg.chat && msg.chat.id) || \"\");\nconst text = String(msg.text || \"\").trim();\nif (chatId === \"YOUR_TELEGRAM_CHAT_ID\" && /^\\/status(@\\w+)?(\\s|$)/i.test(text)) {\n  return [{\n    json: {\n      update_kind: \"STATUS_CMD\",\n      chat_id: chatId,\n      reply_to_message_id: Number(msg.message_id || 0) || undefined\n    }\n  }];\n}\nreturn [{ json: { update_kind: \"IGNORE\" } }];"
+      }
+    },
+    {
+      "id": "wf2-route-tg",
+      "name": "Route Telegram Update",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        260
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-cb",
+                    "leftValue": "={{ $json.update_kind }}",
+                    "rightValue": "CALLBACK",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CALLBACK"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-status",
+                    "leftValue": "={{ $json.update_kind }}",
+                    "rightValue": "STATUS_CMD",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "STATUS_CMD"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-status-ssh",
+      "name": "Status: Render Dashboard PNG",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        680,
+        520
+      ],
+      "parameters": {
+        "command": "/opt/book-b/.venv/bin/python -c \"import base64,json,pathlib,subprocess; p=subprocess.run(['/opt/book-b/.venv/bin/python','/opt/book-b/render_telegram_cards.py','--mode','status_dashboard','--out-png','/tmp/bookb_status.png'],capture_output=True,text=True); raw=(p.stdout or '').strip(); ok=(p.returncode==0 and '{' in raw); meta=json.loads(raw[raw.index('{'):]) if ok else {}; b64=base64.b64encode(pathlib.Path(meta['png_path']).read_bytes()).decode('ascii') if (ok and pathlib.Path(meta.get('png_path','')).exists()) else ''; print(json.dumps({'ok':bool(ok and b64),'meta':meta,'png_b64':b64,'error':'' if (ok and b64) else (p.stderr or raw)[-400:]}))\"",
+        "authentication": "privateKey"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "sshPrivateKey"
+        }
+      }
+    },
+    {
+      "id": "wf2-status-bin",
+      "name": "Status: Prepare Photo Binary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const sshOut = $input.first()?.json || {};\nconst raw = String(sshOut.stdout || \"\").trim();\nlet parsed = { ok: false, meta: {}, png_b64: \"\", error: \"Empty SSH output\" };\ntry {\n  const s = raw.indexOf(\"{\");\n  if (s >= 0) parsed = JSON.parse(raw.slice(s));\n} catch (e) {\n  parsed.error = String(e.message || e);\n}\nif (parsed.ok && parsed.png_b64 && parsed.meta && parsed.meta.html_caption) {\n  const buf = Buffer.from(parsed.png_b64, \"base64\");\n  const bin = await this.helpers.prepareBinaryData(buf, \"bookb_status.png\", \"image/png\");\n  return [{\n    json: {\n      png_ok: true,\n      html_caption: String(parsed.meta.html_caption)\n    },\n    binary: { data: bin }\n  }];\n}\nreturn [{\n  json: {\n    png_ok: false,\n    fallback_html: \"<b>Book B Live Status Dashboard</b>\\n<code>PAPER ONLY</code>\\n\\nStatus chart could not be rendered right now. Please retry <code>/status</code> shortly.\"\n  }\n}];"
+      }
+    },
+    {
+      "id": "wf2-status-if",
+      "name": "Status: If PNG Ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1160,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-st-ok",
+              "leftValue": "={{ $json.png_ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf2-status-photo",
+      "name": "Status: Send Photo Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1420,
+        440
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendPhoto",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "caption": "={{ $json.html_caption }}",
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
+        }
+      }
+    },
+    {
+      "id": "wf2-status-fallback",
+      "name": "Status: Fallback HTML Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1420,
+        620
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.fallback_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
+        }
+      }
     }
   ],
   "connections": {
@@ -797,7 +1007,7 @@
       "main": [
         [
           {
-            "node": "Answer Callback Query",
+            "node": "Classify Telegram Update",
             "type": "main",
             "index": 0
           }
@@ -1066,6 +1276,75 @@
           }
         ]
       ]
+    },
+    "Classify Telegram Update": {
+      "main": [
+        [
+          {
+            "node": "Route Telegram Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Telegram Update": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback Query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status: Render Dashboard PNG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status: Render Dashboard PNG": {
+      "main": [
+        [
+          {
+            "node": "Status: Prepare Photo Binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status: Prepare Photo Binary": {
+      "main": [
+        [
+          {
+            "node": "Status: If PNG Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status: If PNG Ready": {
+      "main": [
+        [
+          {
+            "node": "Status: Send Photo Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Status: Fallback HTML Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -1094,8 +1373,8 @@
   "meta": null,
   "nodeGroups": [],
   "pinData": null,
-  "activeVersionId": "d6b46068-ee68-4c04-a1ad-2a851837cd6b",
-  "versionCounter": 2,
+  "activeVersionId": "47b54bad-4d2f-4ccf-a03b-129ec9cb9966",
+  "versionCounter": 4,
   "triggerCount": 3,
   "sourceWorkflowId": null,
   "tags": [],
