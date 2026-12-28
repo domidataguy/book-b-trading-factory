@@ -38,7 +38,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.patches import FancyBboxPatch, Rectangle, Wedge  # noqa: E402
 
-BASE_DIR = Path("/opt/book-b")
+BASE_DIR = Path(__file__).resolve().parent
 STATE_DIR = BASE_DIR / "state"
 ENV_PATH = BASE_DIR / ".env"
 READINESS_STATE = STATE_DIR / "gate2_readiness_state.json"

@@ -42,7 +42,24 @@ STATE = {
     "fill_slippages_bps": [],
     "ops_error_count": 0,
 }
-TOP12 = json.loads((HERE / "state" / "top12_state.json").read_text(encoding="utf-8"))
+_TOP12_PATH = HERE / "state" / "top12_state.json"
+TOP12 = (
+    json.loads(_TOP12_PATH.read_text(encoding="utf-8"))
+    if _TOP12_PATH.exists()
+    else {
+        "as_of_date": "2026-12-24",
+        "rebalance_date": "2026-12-24",
+        "tickers": ["MOD", "APP", "SHOP", "NVDA", "LLY", "GE"],
+        "leaders": [
+            {"rank": 1, "ticker": "MOD", "comp_score": 0.98125, "close_as_of": 252.92, "sector_bucket": "Power & Grid Infrastructure"},
+            {"rank": 2, "ticker": "APP", "comp_score": 0.949479, "close_as_of": 505.97, "sector_bucket": "Enterprise AI & Cloud Software"},
+            {"rank": 3, "ticker": "SHOP", "comp_score": 0.913021, "close_as_of": 176.01, "sector_bucket": "Consumer Internet & E-Commerce"},
+            {"rank": 4, "ticker": "NVDA", "comp_score": 0.895000, "close_as_of": 142.50, "sector_bucket": "Custom AI Silicon & Networking"},
+            {"rank": 5, "ticker": "LLY", "comp_score": 0.871000, "close_as_of": 798.40, "sector_bucket": "Biopharma, MedTech & Diagnostics"},
+            {"rank": 6, "ticker": "GE", "comp_score": 0.854000, "close_as_of": 186.20, "sector_bucket": "Aerospace, Defense & Autonomous"},
+        ],
+    }
+)
 
 GREEN = {"ticker": "MOD", "qty": 10, "ref_close": 252.92, "stop_px": 238.00, "risk_tier": "GREEN",
          "comp_score": 0.98125, "slot_tier": "BASE_1_4", "target_us_open_date": "2026-12-29"}
@@ -175,7 +192,7 @@ def test_lunch_cli_flags_and_stdin_list(tmp_path):
 
 
 def test_lunch_default_output_name_and_missing_ticker():
-    out, _ = run(["--mode", "lunch_decision", "--ticker", "MOD", "--skip-broker"])
+    out, _ = run(["--mode", "lunch_decision", "--ticker", "MOD", "--ref-close", "252.92", "--skip-broker"])
     assert out["png_path"] == "/tmp/bookb_decision_MOD.png"
     check_png(out["png_path"])
     p = subprocess.run([PY, SCRIPT, "--mode", "lunch_decision", "--skip-broker", "--input-json", "-"],
@@ -230,8 +247,11 @@ def test_label_solver_respects_bounds_and_identical_values():
 
 def test_lunch_pills_do_not_overlap_for_tight_stop(tmp_path):
     args = rtc.parse_args(["--mode", "lunch_decision", "--skip-broker"])
+    closes = [225.0 + i * 0.45 + (i % 5) * 0.5 for i in range(60)]
+    closes[-1] = 252.92
+    ohlcv = {"dates": [f"2026-11-{(i % 28) + 1:02d}" for i in range(60)], "close": closes}
     c = dict(GREEN, stop_px=252.00)  # stop almost equal to entry -> labels nearly coincide
-    d = rtc.build_lunch({"candidate": c, "account": ACCOUNT_FLAT}, args, False)
+    d = rtc.build_lunch({"candidate": c, "account": ACCOUNT_FLAT, "ohlcv": ohlcv}, args, False)
     rtc.render_lunch(d, tmp_path / "tight.png")
     boxes = sorted(d["_pill_boxes"], key=lambda b: b["top"])
     assert len(boxes) == 3

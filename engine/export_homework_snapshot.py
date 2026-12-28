@@ -289,23 +289,34 @@ def build_section1(state: Dict[str, Any], sheet: Dict[str, Any], broker: Optiona
     expected = trading_sessions(WINDOW_START, WINDOW_END)
     latest_synced = max(synced) if synced else None
 
-    bench = pd.read_csv(BENCH_CSV)
-    bench["Date"] = pd.to_datetime(bench["Date"]).dt.date
-    qqq = bench[bench["ticker"].astype(str).str.upper() == "QQQ"].set_index("Date")["Close"].astype(float).sort_index()
-    pre = qqq[qqq.index < WINDOW_START]
-    qqq_base_date = pre.index[-1] if len(pre) else None
-    qqq_base = float(pre.iloc[-1]) if len(pre) else None
+    if BENCH_CSV.exists():
+        bench = pd.read_csv(BENCH_CSV)
+        bench["Date"] = pd.to_datetime(bench["Date"]).dt.date
+        qqq = bench[bench["ticker"].astype(str).str.upper() == "QQQ"].set_index("Date")["Close"].astype(float).sort_index()
+        pre = qqq[qqq.index < WINDOW_START]
+        qqq_base_date = pre.index[-1] if len(pre) else None
+        qqq_base = float(pre.iloc[-1]) if len(pre) else None
+    else:
+        qqq = pd.Series(dtype=float)
+        qqq_base_date = None
+        qqq_base = None
 
-    cs = pd.read_csv(CASH_SWEEP_CSV)
-    cs["Date"] = pd.to_datetime(cs["Date"]).dt.date
-    sg = cs[cs["ticker"].astype(str).str.upper() == "SGOV"].sort_values("Date")
-    sg_adj = sg.set_index("Date")["Adj_Close"].astype(float)
-    sg_last_date = sg_adj.index[-1] if len(sg_adj) else None
-    trail = sg["daily_total_return"].astype(float).tail(60)
-    trailing_ann = float((1.0 + trail.mean()) ** 252 - 1.0) if len(trail) else None
     fallback_ann = SGOV_FALLBACK_ANNUAL
-    sg_pre = sg_adj[sg_adj.index < WINDOW_START]
-    sg_base_date = sg_pre.index[-1] if len(sg_pre) else None
+    if CASH_SWEEP_CSV.exists():
+        cs = pd.read_csv(CASH_SWEEP_CSV)
+        cs["Date"] = pd.to_datetime(cs["Date"]).dt.date
+        sg = cs[cs["ticker"].astype(str).str.upper() == "SGOV"].sort_values("Date")
+        sg_adj = sg.set_index("Date")["Adj_Close"].astype(float)
+        sg_last_date = sg_adj.index[-1] if len(sg_adj) else None
+        trail = sg["daily_total_return"].astype(float).tail(60)
+        trailing_ann = float((1.0 + trail.mean()) ** 252 - 1.0) if len(trail) else None
+        sg_pre = sg_adj[sg_adj.index < WINDOW_START]
+        sg_base_date = sg_pre.index[-1] if len(sg_pre) else None
+    else:
+        sg_adj = pd.Series(dtype=float)
+        sg_last_date = None
+        trailing_ann = None
+        sg_base_date = None
 
     def sgov_index(d: Optional[date]) -> Tuple[Optional[float], str]:
         if d is None or sg_base_date is None:
@@ -458,14 +469,19 @@ def top12_on(data: Dict[str, Any], dt: pd.Timestamp) -> List[Dict[str, Any]]:
 
 
 def build_section2(top12_state: Dict[str, Any]) -> Dict[str, Any]:
-    data = load_and_prepare_market_data(STOCKS_CSV, BENCH_CSV)
-    idx = data["c"].index
-    last_bar = idx.max().date()
+    if STOCKS_CSV.exists() and BENCH_CSV.exists():
+        data = load_and_prepare_market_data(STOCKS_CSV, BENCH_CSV)
+        idx = data["c"].index
+        last_bar: Optional[date] = idx.max().date()
+    else:
+        data = {}
+        idx = pd.DatetimeIndex([])
+        last_bar = None
 
     def snap(d: date) -> Dict[str, Any]:
         ts = pd.Timestamp(d)
         base = {"rebalance_date": d.isoformat(), "is_w_fri_period_end": is_w_fri_period_end_trading_day(d)}
-        if ts not in idx:
+        if not data or ts not in idx:
             return {**base, "status": "PENDING_CLOSE_NOT_SYNCED", "tickers": [], "leaders": []}
         leaders = top12_on(data, ts)
         return {**base, "status": "COMPUTED", "tickers": [x["ticker"] for x in leaders], "leaders": leaders}
@@ -499,7 +515,7 @@ def build_section2(top12_state: Dict[str, Any]) -> Dict[str, Any]:
         rotation = {"status": "PENDING_2026_12_31_CLOSE", "retained": [], "added": [], "dropped": [], "rank_changes": []}
 
     return {
-        "state_csv_last_bar": last_bar.isoformat(),
+        "state_csv_last_bar": last_bar.isoformat() if last_bar is not None else None,
         "persisted_top12_state": persisted,
         "top12_2026_12_24": a,
         "top12_2026_12_31": b,
