@@ -3,6 +3,8 @@
 A manifest-first quantitative swing-trading pipeline combining a unit-tested **Python + NetworkX** economic topology engine with a 3-workflow **`n8n`** orchestration runtime, read-only **Tavily + Ollama Cloud** English risk-coach triage (`🟢 / 🟡 / 🔴`), **1280×920 English visual decision & live-vs-backtest benchmark dashboards**, Google Sheets state tracking, and an HKT lunchtime (`12:30–14:00 HKT`) Telegram human-in-the-loop gate with an Expected-Value (`EV`) `14:00 HKT` auto-fallback live on **Alpaca Paper** (`paper_only`).[^book-b]
 
 > **Peer-Rebuildable Vibe Coding Package:** Want to rebuild GraphGuard-96 from scratch in **Cursor**, **Google Antigravity**, **Grok Build**, or **OpenCode**? Start with [`vibe-rebuild/1_ONE_SHOT_MANIFEST.md`](vibe-rebuild/1_ONE_SHOT_MANIFEST.md), follow the 5 modular prompts in [`vibe-rebuild/2_STEP_BY_STEP_VIBE_PROMPTS.md`](vibe-rebuild/2_STEP_BY_STEP_VIBE_PROMPTS.md), and read the build log & demo script in [`vibe-rebuild/HOW_WE_VIBE_CODED_THIS.md`](vibe-rebuild/HOW_WE_VIBE_CODED_THIS.md).
+>
+> **Capstone Walkthrough Video (4K UHD + Synced `.vtt`):** Watch or download the high-resolution `3840×2160` (`30 fps`, `02:10`) walkthrough and speech-paced subtitles on Google Drive: [GraphGuard-96 Capstone Demo Folder](https://drive.google.com/drive/folders/1x8ee0kVrwcyeTRBT4DfqSlm9sPnD-KVC) · [4K Master MP4](https://drive.google.com/file/d/1vwDNJtsszkO8v1RKsFtBDXK9CX44IzAJ/view) · [Synced WebVTT (`.vtt`)](https://drive.google.com/file/d/1K4Jxz6S8wvQ0wueIwIKcpgvrGsI7nnOZ/view).
 
 ![Gate 1 Walk-Forward A/B Ablation](assets/01_gate1_ab_backtest_chart.png)
 
