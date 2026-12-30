@@ -15,7 +15,7 @@ Sections:
   4. Gate-3 real-money readiness scorecard (via gate3_readiness_service.evaluate_gate3_readiness).
 
 Safety: read-only everywhere except the two output files. Broker access is GET-only against
-Alpaca Paper (paper-api.alpaca.markets) and verifies account PA35YV7FN. Never places orders.
+Alpaca Paper (paper-api.alpaca.markets) and verifies the account against ALPACA_EXPECTED_ACCOUNT when configured. Never places orders.
 Never prints secrets from /opt/book-b/.env.
 """
 from __future__ import annotations
@@ -54,7 +54,6 @@ BENCH_CSV = STATE_DIR / "book_b_regime_benchmarks_daily.csv"
 CASH_SWEEP_CSV = DATA_DIR / "book_b_cash_sweep_etfs_daily.csv"
 POSITIONS_META = STATE_DIR / "positions_meta.json"
 
-EXPECTED_ACCOUNT_NUMBER = "PA35YV7FN"
 PAPER_HOST = "paper-api.alpaca.markets"
 BROKER_MODE = "paper_only"
 
@@ -226,7 +225,8 @@ def fetch_broker_readonly() -> Dict[str, Any]:
         if a.status_code != 200:
             raise RuntimeError(f"Alpaca /v2/account failed (HTTP {a.status_code})")
         acct = a.json()
-        if str(acct.get("account_number", "")) != EXPECTED_ACCOUNT_NUMBER:
+        expected_acct = (env.get("ALPACA_EXPECTED_ACCOUNT") or os.environ.get("ALPACA_EXPECTED_ACCOUNT") or "").strip()
+        if expected_acct and not expected_acct.startswith(("YOUR_", "REPLACE_")) and str(acct.get("account_number", "")) != expected_acct:
             raise RuntimeError("Alpaca paper account_number mismatch; refusing.")
         p = s.get(f"{base}/v2/positions", headers=headers, timeout=20)
         if p.status_code != 200:

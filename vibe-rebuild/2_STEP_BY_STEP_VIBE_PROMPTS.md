@@ -117,7 +117,7 @@ in `engine/render_telegram_cards.py` (matplotlib Agg + Pillow) with comprehensiv
    - `morning_dashboard`: NLV (USD + HKD), Cumulative Net P&L, Gate-3 Readiness %, Queued count,
      QQQ Regime, Account Allocation (SGOV + Cash vs. Equities), Holdings/Top-6 Leaders table, and
      a **Live Paper vs. Gate-1 OOS Parity** panel comparing live performance against:
-     `+14.91%/yr` CAGR (`+0.0552%/day` drift, `0.938% * sqrt(N)` tracking Z-score band),
+     `+14.91%/yr` CAGR (`+0.0552%/day` drift, plain-English `±0.94% * sqrt(days)` normal band; use zero statistical-score jargon),
      `-16.45%` historical OOS MaxDD vs `-8.0%` live cap, `15.0 bps` slippage budget,
      `38.57%` avg invested (`~61.4%` T-Bill cash patience), and `1.61x` PF / `48.75%` win rate.
    - `status_dashboard`: Same layout with live `Asia/Hong_Kong` timestamp for Telegram `/status`.
@@ -149,7 +149,7 @@ python engine/render_telegram_cards.py \
 
 ## Prompt 4 — Bounded Read-Only Tavily/Ollama Risk Note + 14:00 HKT EV Auto-Decider
 
-**Target files:** `engine/gate2_auto_decider.py`, `engine/gate3_readiness_service.py`, `engine/test_gate2_auto_decider.py`, `engine/test_gate3_readiness.py`
+**Target files:** `engine/gate2_auto_decider.py`, `engine/gate3_readiness_service.py`, `engine/vm_health_probe.py`, `engine/test_gate2_auto_decider.py`, `engine/test_gate3_readiness.py`, `engine/test_vm_health_probe.py`
 
 ```text
 Implement the bounded AI risk-triage boundary, the deterministic `14:00 HKT` Expected-Value
@@ -184,32 +184,41 @@ auto-fallback decider, and the 6-gate Gate-3 real-money promotion service:
      Slot 5-6 trades), `G3_4` (net positive & PF `>= 1.20x`), `G3_5` (mean slippage `<= 15.0 bps` across
      `>= 20` fills), and `G3_6` (`max_dd <= 8.0%` & `0` ops errors).
    - Provide `render_deterministic_fallback_brief` when `OLLAMA_API_KEY` is unset so all tests run offline.
+
+4. Read-Only Engine VM Health Probe (`engine/vm_health_probe.py`) + 14 tests (`engine/test_vm_health_probe.py`):
+   - Never writes files and never contacts the broker. Default `--base-dir` is the module directory.
+   - `classify`: CRITICAL if disk used `> 85%`, RAM available `< 200` MB, ops errors `> 0`,
+     broker mode is not `paper_only`, the venv is missing, or data CSVs are missing.
+     WARN if disk used `> 75%` or RAM available `< 350` MB. Otherwise HEALTHY.
+   - `--json` prints the health report. Cover classification, missing data, non-paper mode,
+     log error markers, and corrupt readiness JSON. `test_live_probe_json_is_healthy` is the
+     live-VM check and is skipped on a clean clone without `state/` and `data/`.
 ```
 
 **Verify Prompt 4:**
 ```bash
-(cd engine && pytest -v test_gate2_auto_decider.py test_gate3_readiness.py)
+(cd engine && pytest -v test_gate2_auto_decider.py test_gate3_readiness.py test_vm_health_probe.py)
 python engine/gate3_readiness_service.py --demo-day2
 ```
 
 ---
 
-## Prompt 5 — Sanitized 3-Workflow n8n Orchestration JSON Templates
+## Prompt 5 — Sanitized 4-Workflow n8n Orchestration JSON Templates
 
-**Target files:** `workflows/01_book_b_post_close_scan_and_risk_cards.json`, `workflows/02_book_b_telegram_approval_and_drift_audit.json`, `workflows/03_book_b_hkt_lunchtime_and_homework_snapshot.json`, `workflows/book_b_n8n_workflows_sanitized.json`, `.env.example`
+**Target files:** `workflows/01_book_b_post_close_scan_and_risk_cards.json`, `workflows/02_book_b_telegram_approval_and_drift_audit.json`, `workflows/03_book_b_hkt_lunchtime_and_homework_snapshot.json`, `workflows/04_book_b_4x_daily_sheet_health_telemetry.json`, `workflows/book_b_n8n_workflows_sanitized.json`, `.env.example`
 
 ```text
-Create three sanitized, import-ready n8n workflow JSON templates (and a combined 3-workflow bundle)
+Create four sanitized, import-ready n8n workflow JSON templates (and a combined 4-workflow bundle)
 with strict secret hygiene (zero real API keys, tokens, webhook URLs, sheet IDs, or server IPs):
 
-1. Workflow 1 — Post-Close Scan & Tiered Risk Cards (`America/New_York`, 32 nodes):
+1. Workflow 1 — Post-Close Scan & Tiered Risk Cards (`America/New_York`, 37 nodes):
    - Triggers at `16:20 ET` (regular close) and `13:20 ET` (Dec 24 early close).
    - Executes `gate2_daily_scan.py`, logs holiday/duplicate skips (`SKIP_HOLIDAY_OR_ALREADY_RAN`),
      syncs `account_state` & `candidate_pool` in Google Sheets, calls read-only `Tavily` earnings/news
      and `Ollama Cloud` classifier, appends staged candidates to `daily_orders`, logs to
      `grok_activity_log`, and runs the daily Gate-3 readiness audit branch.
 
-2. Workflow 2 — Telegram Approval Gate & T+1 Drift Audit (`America/New_York`, 35 nodes):
+2. Workflow 2 — Telegram Approval Gate & T+1 Drift Audit (`America/New_York`, 47 nodes):
    - `Telegram Callback Trigger` routes both inline button callbacks (`APPROVE` / `REJECT` / `DRY_RUN`)
      and `/status` commands.
    - Fires an immediate `Answer Callback Query` toast in parallel with colored badge card updates
@@ -221,7 +230,7 @@ with strict secret hygiene (zero real API keys, tokens, webhook URLs, sheet IDs,
      compute `slippage_bps`, update `daily_orders` (`FILLED` / `EXPIRED`), sync `positions_meta.json`,
      and notify Telegram.
 
-3. Workflow 3 — HKT Lunchtime Window, 14:00 Auto-Fallback & Homework Checkpoints (`Asia/Hong_Kong`, 38 nodes):
+3. Workflow 3 — HKT Lunchtime Window, 14:00 Auto-Fallback & Homework Checkpoints (`Asia/Hong_Kong`, 51 nodes):
    - `12:30 HKT`: renders `lunch_decision` PNG cards for pending candidates and saves `telegram_message_id`.
    - `13:45 HKT`: sends a concise reminder for any still-pending candidates.
    - `14:00 HKT`: batch-reads Sheet state, runs optional `Ollama` YELLOW tail check, invokes
@@ -230,7 +239,23 @@ with strict secret hygiene (zero real API keys, tokens, webhook URLs, sheet IDs,
    - Scheduled evidence checkpoints (`2027-01-07 08:30 HKT` draft, `2027-01-08 05:30 HKT` final)
      run `export_homework_snapshot.py`.
 
-4. Sanitization requirements:
+4. Workflow 4 — 4x/Day Sheet Health Telemetry (`Asia/Hong_Kong`, 12 nodes):
+   - Schedules `25 5 * * 2-6`, `20 12 * * 1-5`, `5 14 * * 1-5`, `45 22 * * 1-5`, and `0 12 * * 0,6`, plus a manual trigger.
+   - Checks the Engine VM probe, n8n local healthz, core workflows active, ngrok tunnel healthz,
+     and the Alpaca Paper clock.
+   - Overwrites `vm_health_snapshot!A1:E18` and appends a `VM_HEALTH` row to `vm_telegram_log`.
+     Sends a Telegram alert only when the rollup is WARN or CRITICAL.
+
+5. Callback feedback on Workflow 2 and the 14:00 HKT badges on Workflow 3:
+   - A `noop` callback is answered with `Decision already recorded` and stops.
+   - A real callback fans out in parallel to an `Answer Callback Query` toast
+     (`⏳ Recording decision...`) and a `Swap Processing Button` that replaces Approve/Skip
+     with one `⏳ Processing...` button whose `callback_data` is `noop`.
+   - After the decision, stamp the card caption, then lock one badge with Bot API
+     `style: "success"` or `style: "danger"`. If the styled edit is rejected, write the same
+     badge without `style`.
+
+6. Sanitization requirements:
    - Replace every Google Sheet ID with `REPLACE_WITH_GOOGLE_SHEET_ID` and every Telegram chat ID
      with `YOUR_TELEGRAM_CHAT_ID`.
    - Store credential references as n8n placeholder stubs only; never embed tokens, webhook URLs,

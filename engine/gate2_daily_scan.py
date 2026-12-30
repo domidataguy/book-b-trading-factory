@@ -46,7 +46,6 @@ GRAPH_PATH = BASE_DIR / "economic_graph.json"
 STOCKS_CSV_NAME = "book_b_96_stocks_daily_10y_listed_only_cleaned.csv"
 BENCH_CSV_NAME = "book_b_regime_benchmarks_daily.csv"
 BENCH_TICKERS = ("SPY", "QQQ", "IWM", "SMH")
-EXPECTED_ACCOUNT_NUMBER = "PA35YV7FN"
 ET = ZoneInfo("America/New_York")
 
 
@@ -395,9 +394,10 @@ def fetch_broker_state(env: Dict[str, str], session: requests.Session) -> Tuple[
     account = acct_resp.json()
 
     acct_num = str(account.get("account_number", ""))
-    if acct_num != EXPECTED_ACCOUNT_NUMBER:
+    expected_acct = (env.get("ALPACA_EXPECTED_ACCOUNT") or os.environ.get("ALPACA_EXPECTED_ACCOUNT") or "").strip()
+    if expected_acct and not expected_acct.startswith(("YOUR_", "REPLACE_")) and acct_num != expected_acct:
         raise RuntimeError(
-            f"Account number mismatch! Expected '{EXPECTED_ACCOUNT_NUMBER}', got '{acct_num}'."
+            f"Account number mismatch! Expected the configured ALPACA_EXPECTED_ACCOUNT, got '{acct_num}'."
         )
 
     pos_resp = session.get(f"{env['ALPACA_PAPER_URL']}/v2/positions", headers=headers, timeout=20)

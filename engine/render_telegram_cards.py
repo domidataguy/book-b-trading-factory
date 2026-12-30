@@ -49,7 +49,6 @@ BENCH_CSV = STATE_DIR / "book_b_regime_benchmarks_daily.csv"
 GRAPH_JSON = BASE_DIR / "economic_graph.json"
 
 PAPER_HOST = "paper-api.alpaca.markets"
-EXPECTED_ACCOUNT_NUMBER = "PA35YV7FN"
 HKD_PER_USD = 7.80
 MAX_SLOTS = 6
 DD_CAP_PCT = 8.0
@@ -288,7 +287,8 @@ def fetch_broker_readonly() -> Optional[Dict[str, Any]]:
                 warn(f"broker skipped: account HTTP {a.status_code}")
                 return None
             acct = a.json()
-            if str(acct.get("account_number", "")) != EXPECTED_ACCOUNT_NUMBER:
+            expected_acct = (env.get("ALPACA_EXPECTED_ACCOUNT") or os.environ.get("ALPACA_EXPECTED_ACCOUNT") or "").strip()
+            if expected_acct and not expected_acct.startswith(("YOUR_", "REPLACE_")) and str(acct.get("account_number", "")) != expected_acct:
                 warn("broker skipped: paper account mismatch")
                 return None
             p = s.get(f"{base}/v2/positions", headers=headers, timeout=15)
