@@ -22,6 +22,7 @@ from pathlib import Path
 import shutil
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -46,6 +47,7 @@ GRAPH_PATH = BASE_DIR / "economic_graph.json"
 STOCKS_CSV_NAME = "book_b_96_stocks_daily_10y_listed_only_cleaned.csv"
 BENCH_CSV_NAME = "book_b_regime_benchmarks_daily.csv"
 BENCH_TICKERS = ("SPY", "QQQ", "IWM", "SMH")
+PAPER_HOST = "paper-api.alpaca.markets"
 ET = ZoneInfo("America/New_York")
 
 
@@ -387,6 +389,9 @@ def sync_state_csv(
 # ---------------------------------------------------------------------------
 
 def fetch_broker_state(env: Dict[str, str], session: requests.Session) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    parsed = urlparse(env.get("ALPACA_PAPER_URL") or "")
+    if parsed.scheme != "https" or parsed.hostname != PAPER_HOST:
+        raise RuntimeError("ALPACA_PAPER_URL is not the Alpaca Paper endpoint; refusing (paper_only lock).")
     headers = _alpaca_headers(env)
     acct_resp = session.get(f"{env['ALPACA_PAPER_URL']}/v2/account", headers=headers, timeout=20)
     if acct_resp.status_code != 200:
