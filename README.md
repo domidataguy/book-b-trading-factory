@@ -1,6 +1,6 @@
 # GraphGuard-96 — One Manifest, Three Gates: A Vibe-Coded Deterministic Equity Swing Desk
 
-A manifest-first quantitative swing-trading pipeline combining a unit-tested **Python + NetworkX** economic topology engine with a 3-workflow **`n8n`** orchestration runtime, read-only **Tavily + Ollama Cloud** English risk-coach triage (`🟢 / 🟡 / 🔴`), **1280×920 English visual decision & live-vs-backtest benchmark dashboards**, Google Sheets state tracking, and an HKT lunchtime (`12:30–14:00 HKT`) Telegram human-in-the-loop gate with an Expected-Value (`EV`) `14:00 HKT` auto-fallback live on **Alpaca Paper** (`paper_only`).[^book-b]
+A manifest-first quantitative swing-trading pipeline combining a unit-tested **Python + NetworkX** economic topology engine with a 4-workflow **`n8n`** orchestration runtime, read-only **Tavily + Ollama Cloud** English risk-coach triage (`🟢 / 🟡 / 🔴`), **1280×920 English visual decision & live-vs-backtest benchmark dashboards**, Google Sheets state tracking, and an HKT lunchtime (`12:30–14:00 HKT`) Telegram human-in-the-loop gate with an Expected-Value (`EV`) `14:00 HKT` auto-fallback live on **Alpaca Paper** (`paper_only`).[^book-b]
 
 > **Peer-Rebuildable Vibe Coding Package:** Want to rebuild GraphGuard-96 from scratch in **Cursor**, **Google Antigravity**, **Grok Build**, or **OpenCode**? Start with [`vibe-rebuild/1_ONE_SHOT_MANIFEST.md`](vibe-rebuild/1_ONE_SHOT_MANIFEST.md), follow the 5 modular prompts in [`vibe-rebuild/2_STEP_BY_STEP_VIBE_PROMPTS.md`](vibe-rebuild/2_STEP_BY_STEP_VIBE_PROMPTS.md), and read the build log & demo script in [`vibe-rebuild/HOW_WE_VIBE_CODED_THIS.md`](vibe-rebuild/HOW_WE_VIBE_CODED_THIS.md).
 >
@@ -20,7 +20,7 @@ cp .env.example .env
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# 2. Clean-clone unit & guardrail check (99 tests: graph anti-time-travel, 14:00 EV decider, Gate-3, PNG cards)
+# 2. Clean-clone unit & guardrail check (113 tests: graph anti-time-travel, 14:00 EV decider, Gate-3, PNG cards, VM health probe; 112 pass + 1 live-only probe check skipped without VM state/data)
 (cd engine && pytest -v)
 
 # 3. Synthetic 96-stock Gate-1 walk-forward A/B ablation smoke test (no external CSVs needed)
@@ -42,7 +42,7 @@ python engine/render_telegram_cards.py \
 ```
 
 Expected outputs:
-* `pytest -v` passes all **99** tests (0 failures) across `test_gate1_graph.py`, `test_gate2_auto_decider.py`, `test_gate3_readiness.py`, and `test_render_telegram_cards.py`.
+* `pytest -v` collects **113** tests across `test_gate1_graph.py`, `test_gate2_auto_decider.py`, `test_gate3_readiness.py`, `test_render_telegram_cards.py`, and `test_vm_health_probe.py`: all 113 pass on the Engine VM, and a clean clone passes 112 with the 1 live-VM probe check skipped.
 * `--synthetic-self-test` prints the 3-variant walk-forward ablation table (`V1_Baseline_4Slot` vs. `V1_1_Naive_6Slot_NoGraph` vs. `V1_2_Graph_Orthogonal_6Slot`) and a `GATE 1 VERDICT`.
 * `render_telegram_cards.py` writes a `1280×920` dark-slate PNG to `/tmp/graphguard96_sample_card.png` and emits a validated JSON payload with an HTML-escaped English caption (`<= 650` chars, zero CJK or raw enum leakage).
 
@@ -69,12 +69,14 @@ Expected outputs:
 │   ├── gate3_readiness_service.py   # 6-gate (63-day / 20-trade) real-money promotion evaluator
 │   ├── render_telegram_cards.py     # 1280x920 English visual PNG dashboards & Backtest Benchmark renderer
 │   ├── export_homework_snapshot.py  # Automated Jan 7 / Jan 8 forward paper evidence exporter
-│   └── test_*.py                    # 99 automated pytest checks (graph, 14:00 EV decider, Gate-3, English PNG cards)
-├── workflows/                       # Sanitized 3-workflow / 105-node n8n orchestration templates
-│   ├── 01_book_b_post_close_scan_and_risk_cards.json       # Workflow 1 (32 nodes, America/New_York)
-│   ├── 02_book_b_telegram_approval_and_drift_audit.json    # Workflow 2 (35 nodes, America/New_York)
-│   ├── 03_book_b_hkt_lunchtime_and_homework_snapshot.json  # Workflow 3 (38 nodes, Asia/Hong_Kong)
-│   └── book_b_n8n_workflows_sanitized.json                 # Combined sanitized 3-workflow bundle
+│   ├── vm_health_probe.py           # Read-only Engine VM & pipeline health probe (JSON, paper_only)
+│   └── test_*.py                    # 113 automated pytest checks (graph, 14:00 EV decider, Gate-3, English PNG cards, VM health probe)
+├── workflows/                       # Sanitized 4-workflow / 147-node n8n orchestration templates
+│   ├── 01_book_b_post_close_scan_and_risk_cards.json       # Workflow 1 (37 nodes, America/New_York)
+│   ├── 02_book_b_telegram_approval_and_drift_audit.json    # Workflow 2 (47 nodes, America/New_York)
+│   ├── 03_book_b_hkt_lunchtime_and_homework_snapshot.json  # Workflow 3 (51 nodes, Asia/Hong_Kong)
+│   ├── 04_book_b_4x_daily_sheet_health_telemetry.json      # Workflow 4 (12 nodes, Asia/Hong_Kong)
+│   └── book_b_n8n_workflows_sanitized.json                 # Combined sanitized 4-workflow bundle
 ├── docs/
 │   ├── SYSTEM_DESIGN_MANIFEST.md    # End-to-end architecture, English UX, backtest parity & safety spec
 │   └── REPLICATION_MANIFEST.md      # Concise AI agent replication contract (v1.4)

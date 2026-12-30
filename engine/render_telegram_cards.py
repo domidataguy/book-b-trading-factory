@@ -402,45 +402,56 @@ def compute_parity(
     nlv_for_invested: Optional[float],
     closed_trades: List[Dict[str, Any]],
     profit_factor: Optional[float] = None,
+    sgov_mv: Optional[float] = None,
+    nlv_for_sgov: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Live Paper vs Gate-1 OOS Graph V1.2 parity metrics (pure, deterministic)."""
+    """Live paper vs Gate-1 backtest comparison (pure, deterministic)."""
     days = max(0, int(days or 0))
     live_cum = ((nlv_current / baseline_nlv) - 1.0) * 100.0 if (nlv_current is not None and baseline_nlv) else None
     exp = ((1.0 + G1_DAILY_DRIFT_PCT / 100.0) ** days - 1.0) * 100.0 if days > 0 else 0.0
-    z = None
-    if days > 0 and live_cum is not None:
-        z = (live_cum - exp) / (G1_DAILY_SIGMA_PCT * math.sqrt(days))
-    if days == 0 or z is None:
-        tag = "Early Sample" if days == 0 else "n/a"
-    elif abs(z) <= 1.0:
-        tag = "On Pace (|Z| <= 1.0)"
-    elif abs(z) <= 2.0:
-        tag = "Watch (1.0 < |Z| <= 2.0)"
+    band = 0.94 * math.sqrt(days) if days > 0 else 0.0
+    if days == 0 or live_cum is None:
+        tag = "QUIET"
+    elif live_cum > exp + band:
+        tag = "AHEAD"
+    elif live_cum < exp - band:
+        tag = "QUIET"
     else:
-        tag = "Drift Alert (|Z| > 2.0)"
+        tag = "ON PACE"
     trades = [t for t in (closed_trades or []) if isinstance(t, dict) and str(t.get("ticker", "")).upper() != "SGOV"]
     n_closed = len(trades)
     win = (sum(1 for t in trades if (to_float(t.get("net_pnl")) or 0.0) > 0) / n_closed * 100.0) if n_closed else None
     invested = (equity_mv / nlv_for_invested * 100.0) if (equity_mv is not None and nlv_for_invested) else None
+    sgov_base = nlv_for_sgov if nlv_for_sgov else nlv_for_invested
+    sgov_pct = (sgov_mv / sgov_base * 100.0) if (sgov_mv is not None and sgov_base) else None
+    live_net = (nlv_current - baseline_nlv) if (nlv_current is not None and baseline_nlv is not None) else None
+    weeks = days / 5.0 if days > 0 else 0.0
+    tpw = (n_closed / weeks) if weeks > 0 else None
     return {
         "days": days,
         "nlv_current_usd": round(nlv_current, 2) if nlv_current is not None else None,
         "baseline_nlv_usd": round(baseline_nlv, 2) if baseline_nlv is not None else None,
+        "live_net_usd": round(live_net, 2) if live_net is not None else None,
         "live_cum_pct": round(live_cum, 4) if live_cum is not None else None,
         "exp_g1_cum_pct": round(exp, 4),
-        "z_score": round(z, 4) if z is not None else None,
+        "normal_band_pct": round(band, 4),
         "pace_status": tag,
         "live_max_dd_pct": round(live_max_dd_pct, 4) if live_max_dd_pct is not None else 0.0,
         "mean_slippage_bps": round(mean_slippage_bps, 2) if (mean_slippage_bps is not None and fills_recorded) else None,
         "fills_recorded": int(fills_recorded or 0),
         "equity_invested_pct": round(invested, 2) if invested is not None else None,
+        "sgov_cash_pct": round(sgov_pct, 2) if sgov_pct is not None else None,
         "closed_trades": n_closed,
+        "trades_per_week": round(tpw, 2) if tpw is not None else None,
         "profit_factor": profit_factor if n_closed else None,
         "win_rate_pct": round(win, 2) if win is not None else None,
         "gate1_baseline": {
             "cagr_pct": G1_CAGR_PCT, "daily_drift_pct": G1_DAILY_DRIFT_PCT, "daily_sigma_pct": G1_DAILY_SIGMA_PCT,
+            "normal_band_sigma_pct": 0.94,
             "max_dd_pct": G1_MAX_DD_PCT, "slippage_cap_bps": G1_SLIPPAGE_CAP_BPS,
-            "avg_invested_pct": G1_AVG_INVESTED_PCT, "profit_factor": G1_PF, "win_rate_pct": G1_WIN_RATE_PCT,
+            "avg_invested_pct": G1_AVG_INVESTED_PCT, "avg_tbill_cash_pct": 61.4,
+            "trades_per_week": 1.1,
+            "profit_factor": G1_PF, "win_rate_pct": G1_WIN_RATE_PCT,
         },
     }
 
@@ -804,6 +815,8 @@ def build_morning(inp: Dict[str, Any], use_broker: bool) -> Dict[str, Any]:
         equity_mv=eq_mv, nlv_for_invested=nlv,
         closed_trades=list(state.get("closed_trades") or []),
         profit_factor=to_float(m.get("profit_factor")),
+        sgov_mv=to_float((acct.get("sgov") or {}).get("market_value")),
+        nlv_for_sgov=nlv,
     )
     return {
         "parity": parity, "state": state,
@@ -1049,63 +1062,84 @@ def _signed_pct(v: Optional[float], dec: int = 2) -> str:
     return "n/a" if v is None else f"{v:+.{dec}f}%"
 
 
+def _money_signed(v: Optional[float]) -> str:
+    if v is None:
+        return "n/a"
+    if v < 0:
+        return "-$" + format(abs(v), ",.0f")
+    if v > 0:
+        return "+$" + format(v, ",.0f")
+    return "$0"
+
+
 def draw_parity_panel(cv: Canvas, pz: Dict[str, Any], x: float, y: float, w: float, h: float) -> None:
     cv.card(x, y, w, h)
-    cv.text(x + 22, y + 24, "Live Paper vs. Gate-1 OOS Parity", 15.5, C["text"], "bold")
-    cv.text(x + w - 22, y + 24,
-            f"Gate-1 OOS Graph V1.2 baseline  |  CAGR +{G1_CAGR_PCT:.2f}%  |  {pz['days']} finalized paper session" + ("" if pz["days"] == 1 else "s"),
-            11.5, C["muted"], ha="right")
-    days = pz["days"]
-    z = pz.get("z_score")
-    tag = pz.get("pace_status", "n/a")
-    tag_col = C["green2"] if tag.startswith("On Pace") else (C["amber"] if tag.startswith("Watch") or tag.startswith("Early") else (C["red"] if tag.startswith("Drift") else C["muted"]))
-    dd = pz.get("live_max_dd_pct") or 0.0
-    slip = pz.get("mean_slippage_bps")
-    inv = pz.get("equity_invested_pct")
-    pf = pz.get("profit_factor")
-    win = pz.get("win_rate_pct")
-    tiles = [
-        ("Return Pace & Z-Score",
-         f"{_signed_pct(pz.get('live_cum_pct'))} live",
-         f"Gate-1 pace {_signed_pct(pz.get('exp_g1_cum_pct'))} over {days}d",
-         (f"Z = {z:+.2f}" if z is not None else "Z = n/a"), tag, tag_col),
-        ("Max Drawdown",
-         f"{dd:.2f}% live",
-         f"Gate-1 OOS {G1_MAX_DD_PCT:.2f}%",
-         f"Gate-2 cap -{DD_CAP_PCT:.1f}%",
-         "✓ Within cap" if abs(dd) <= DD_CAP_PCT else "▼ Cap breached",
-         C["green2"] if abs(dd) <= DD_CAP_PCT else C["red"]),
-        ("Fill Slippage",
-         (f"{slip:.1f} bps live" if slip is not None else "n/a live"),
-         f"Budget {G1_SLIPPAGE_CAP_BPS:.1f} bps",
-         f"{pz.get('fills_recorded', 0)} fills recorded",
-         ("✓ Within budget" if slip <= G1_SLIPPAGE_CAP_BPS else "▼ Over budget") if slip is not None else "• No fills yet",
-         (C["green2"] if slip <= G1_SLIPPAGE_CAP_BPS else C["red"]) if slip is not None else C["muted"]),
-        ("Equity Invested (ex-SGOV)",
-         (f"{inv:.1f}% live" if inv is not None else "n/a live"),
-         f"Gate-1 OOS avg {G1_AVG_INVESTED_PCT:.2f}%",
-         "Open equities / NLV",
-         "", C["muted"]),
-        ("Profit Factor & Win Rate",
-         (f"{pf:.2f}x" if pf is not None else "n/a") + " / " + (f"{win:.1f}%" if win is not None else "n/a"),
-         f"Gate-1 {G1_PF:.2f}x / {G1_WIN_RATE_PCT:.1f}%",
-         f"{pz.get('closed_trades', 0)} closed trades",
-         "", C["muted"]),
-    ]
-    gap = 12
-    tw = (w - 32 - 4 * gap) / 5
-    ty = y + 44
-    th = h - 44 - 14
-    for i, (title, big, l1, l2, badge, bcol) in enumerate(tiles):
-        tx = x + 16 + i * (tw + gap)
-        cv.card(tx, ty, tw, th, fc=C["card2"], ec=C["border"], r=10)
-        cv.text(tx + 12, ty + 16, title, 11.5, C["muted"], "bold", max_w=tw - 24)
-        cv.text(tx + 12, ty + 44, big, 18, C["text"], "bold", max_w=tw - 24)
-        cv.text(tx + 12, ty + 72, l1, 11, C["sky"], max_w=tw - 24)
-        cv.text(tx + 12, ty + 92, l2, 11, C["muted"], max_w=tw - 24)
-        if badge:
-            cv.text(tx + 12, ty + 114, badge, 11, bcol, "bold", max_w=tw - 24)
+    cv.text(x + 22, y + 22, "LIVE PAPER vs. GATE-1 BACKTEST (2022–2026 OOS, Graph V1.2, 281 Trades)", 15, C["text"], "bold")
+    days = int(pz.get("days") or 0)
+    cv.text(x + w - 22, y + 22, f"{days} finalized paper session" + ("" if days == 1 else "s"), 11.5, C["muted"], ha="right")
 
+    net_txt = _money_signed(pz.get("live_net_usd"))
+    live_pct = _signed_pct(pz.get("live_cum_pct"))
+    tag = str(pz.get("pace_status") or "QUIET")
+    tag_col = {"ON PACE": C["green2"], "AHEAD": C["sky"], "QUIET": C["amber"]}.get(tag, C["muted"])
+    band = pz.get("normal_band_pct")
+    band_txt = "n/a" if band is None else "±" + format(band, ".2f") + "%"
+
+    win = pz.get("win_rate_pct")
+    pf = pz.get("profit_factor")
+    win_txt = "n/a" if win is None else f"{win:.1f}%"
+    pf_txt = "n/a" if pf is None else f"{pf:.2f}x"
+
+    dd = pz.get("live_max_dd_pct") or 0.0
+    dd_txt = "0.00%" if abs(dd) < 0.005 else f"{dd:.2f}%"
+    dd_ok = dd >= -DD_CAP_PCT
+
+    n_closed = int(pz.get("closed_trades") or 0)
+    tpw = pz.get("trades_per_week")
+    tpw_txt = "n/a" if tpw is None else f"{tpw:.1f}/wk"
+    sgov = pz.get("sgov_cash_pct")
+    sgov_txt = "n/a" if sgov is None else f"{sgov:.1f}%"
+
+    slip = pz.get("mean_slippage_bps")
+    slip_txt = "n/a" if slip is None else f"{slip:.1f} bps"
+
+    rows = [
+        ("Return Pace",
+         f"Live Net {net_txt} ({live_pct})",
+         f"+{G1_CAGR_PCT:.2f}%/yr (+0.06%/d, +0.28%/wk; normal band ±0.94%*sqrt(days), now {band_txt})",
+         tag, tag_col),
+        ("Win & Payoff",
+         f"Live Win {win_txt}  |  PF {pf_txt}",
+         f"{G1_WIN_RATE_PCT:.1f}% Win  |  {G1_PF:.2f}x Profit Factor (" + "$1.61 won per $1 lost)",
+         "No closed trades yet" if not n_closed else "Realized",
+         C["muted"] if not n_closed else C["text"]),
+        ("Drawdown Safety",
+         f"Live MaxDD {dd_txt}",
+         f"-{DD_CAP_PCT:.1f}% Paper Hard Cap ({G1_MAX_DD_PCT:.2f}% Historical OOS Worst DD)",
+         "Within cap" if dd_ok else "Cap breached",
+         C["green2"] if dd_ok else C["red"]),
+        ("Pace & Patience",
+         f"Live {n_closed} trade" + ("" if n_closed == 1 else "s") + f" ({tpw_txt})  |  SGOV {sgov_txt} of NLV",
+         "~1.1 trades/wk  |  61.4% avg T-Bill cash",
+         "Waiting" if n_closed == 0 else "Active",
+         C["muted"] if n_closed == 0 else C["sky"]),
+        ("Fill Slippage",
+         f"Live Avg {slip_txt}" + ("" if slip is None else f"  |  {pz.get('fills_recorded', 0)} fills"),
+         f"{G1_SLIPPAGE_CAP_BPS:.1f} bps (0.15%) cost budget",
+         "No fills yet" if slip is None else ("Within budget" if slip <= G1_SLIPPAGE_CAP_BPS else "Over budget"),
+         C["muted"] if slip is None else (C["green2"] if slip <= G1_SLIPPAGE_CAP_BPS else C["red"])),
+    ]
+    top = y + 40
+    row_h = (h - 48) / 5
+    for i, (label, live, bench, status, scol) in enumerate(rows):
+        ry = top + i * row_h
+        if i % 2 == 0:
+            cv.card(x + 12, ry, w - 24, row_h - 3, fc=C["card2"], ec=C["card2"], r=8)
+        cy = ry + (row_h - 3) / 2
+        cv.text(x + 24, cy, label, 12, C["text"], "bold", max_w=188)
+        cv.text(x + 220, cy, live, 12, C["sky"], "bold", max_w=340)
+        cv.text(x + 572, cy, bench, 11.5, C["muted"], max_w=470)
+        cv.text(x + w - 24, cy, status, 12, scol, "bold", ha="right", max_w=150)
 
 
 def caption_morning(d: Dict[str, Any], status: bool = False) -> str:
@@ -1116,7 +1150,6 @@ def caption_morning(d: Dict[str, Any], status: bool = False) -> str:
     score = to_float(d["sc"].get("readiness_score_pct")) or 0.0
     q = d["queued"]
     pz = d.get("parity") or {}
-    z = pz.get("z_score")
     lines = [
         (f"<b>Book B Live Status Dashboard</b> | Live {esc(d.get('live_ts', ''))}" if status
          else f"<b>Book B Morning Dashboard</b> | Settlement {esc(d['as_of'] or '—')}"),
@@ -1128,10 +1161,10 @@ def caption_morning(d: Dict[str, Any], status: bool = False) -> str:
         f"12:30 HKT Queued: <b>{q if q is not None else 0} Candidate{'' if q == 1 else 's'}</b> | {d['slots_used']} / 6 Stock Slots",
     ]
     if pz:
+        net_txt = _money_signed(pz.get("live_net_usd"))
         lines.append(
-            f"Return pace vs Gate-1: <b>{esc(_signed_pct(pz.get('live_cum_pct')))}</b> live vs {esc(_signed_pct(pz.get('exp_g1_cum_pct')))} expected over {pz.get('days', 0)}d"
-            + (f" | Tracking Z-Score <b>{z:+.2f}</b>" if z is not None else " | Tracking Z-Score n/a")
-            + f" ({esc(str(pz.get('pace_status', 'n/a')).replace('<=', '≤'))})")
+            f"Return Pace: <b>{esc(net_txt)} ({esc(_signed_pct(pz.get('live_cum_pct')))})</b> — "
+            f"<b>{esc(str(pz.get('pace_status') or 'QUIET'))}</b> vs +{G1_CAGR_PCT:.2f}%/yr Backtest")
     if d["leaders"] and not status:
         lines.append("Top 3 weekly leaders: " + ", ".join(esc(str(L.get("ticker", ""))) for L in d["leaders"][:3]))
     return finalize_caption(lines)
@@ -1316,7 +1349,37 @@ def build_lunch(inp: Dict[str, Any], args: argparse.Namespace, use_broker: bool)
             bits.append(s_)
         cat_en = "; ".join(bits) + "."
 
+    nlvs = [float(x) for x in (state.get("daily_nlvs") or []) if to_float(x) is not None]
+    base = to_float(inp.get("baseline_nlv_usd")) or (nlvs[0] if nlvs else None)
+    m = sc.get("metrics", {}) or {}
+    maxdd = to_float(m.get("max_paper_dd_pct")) or 0.0
+    equities = acct.get("open_equity_positions") or []
+    days_p = int(to_float(m.get("paper_trading_days")) or max(0, len(nlvs) - 1))
+    ledger_nlv = nlvs[-1] if nlvs else None
+    nlv_par = ledger_nlv if ledger_nlv is not None else nlv
+    slips = [to_float(x) for x in (state.get("fill_slippages_bps") or [])]
+    slips = [x for x in slips if x is not None]
+    eq_mv = 0.0
+    for e in equities:
+        mv = to_float(e.get("market_value"))
+        if mv is None:
+            last = to_float(first(e, "current_price", "last_price", "price"))
+            mv = (last or 0.0) * (to_float(e.get("qty")) or 0.0)
+        eq_mv += mv or 0.0
+    parity = compute_parity(
+        days=days_p, nlv_current=nlv_par, baseline_nlv=base,
+        live_max_dd_pct=maxdd,
+        mean_slippage_bps=(sum(slips) / len(slips)) if slips else to_float(m.get("mean_slippage_bps")),
+        fills_recorded=len(slips) if slips else (1 if m.get("mean_slippage_bps") is not None else 0),
+        equity_mv=eq_mv, nlv_for_invested=nlv,
+        closed_trades=list(state.get("closed_trades") or []),
+        profit_factor=to_float(m.get("profit_factor")),
+        sgov_mv=to_float((acct.get("sgov") or {}).get("market_value")),
+        nlv_for_sgov=nlv,
+    )
+
     return {
+        "parity": parity,
         "ticker": ticker, "cand": cand, "acct": acct, "sc": sc, "ref": ref, "stop": stop, "target": target,
         "qty": qty, "comp": comp, "tier": tier, "slot_tier": slot_tier, "nlv": nlv, "notional": notional,
         "gain": gain, "risk": risk, "risk_pct": risk_pct, "notional_pct": notional_pct, "stop_pct": stop_pct,
@@ -1389,7 +1452,7 @@ def render_lunch(d: Dict[str, Any], out: Path) -> Tuple[int, int]:
               f"Composite score {d['comp']:.3f}" if d["comp"] is not None else "", C["amber"])
 
     # Left: 60-day chart
-    lx, ly, lw, lh = 28, 276, 640, 470
+    lx, ly, lw, lh = 28, 276, 640, 318
     cv.card(lx, ly, lw, lh)
     cv.text(lx + 22, ly + 28, f"{d['ticker']} 60-Day Price Action", 16, C["text"], "bold")
     hist = d["hist"]
@@ -1477,10 +1540,15 @@ def render_lunch(d: Dict[str, Any], out: Path) -> Tuple[int, int]:
     ]
     cols = [("Metric", 0.03, "left"), ("Before", 0.62, "right"), ("After", 0.97, "right")]
     rows_t = [[(nm, C["text"]), (b, C["muted"]), (a, col)] for nm, b, a, col in rows]
-    draw_table(cv, rx + 16, ly + 52, rw - 32, cols, rows_t, row_h=52, size=13, header_h=32)
+    draw_table(cv, rx + 16, ly + 46, rw - 32, cols, rows_t, row_h=32, size=11.5, header_h=24)
+
+    # Live paper vs Gate-1 backtest scorecard (same 5 plain-English rows as the dashboards)
+    if "parity" not in d or not isinstance(d.get("parity"), dict):
+        d["parity"] = {}
+    draw_parity_panel(cv, d["parity"], 28, 604, PX_W - 56, 156)
 
     # Bottom strip: coach
-    by, bh = 762, 134
+    by, bh = 768, 128
     cv.card(28, by, PX_W - 56, bh, fc="#16243A", ec="#1E3A5F")
     cv.rect(42, by + 18, 4, bh - 36, C["sky"])
     cv.text(58, by + 24, "AI Risk Coach", 13, C["sky"], "bold")

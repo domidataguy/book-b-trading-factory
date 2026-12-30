@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-26T10:11:16.100Z",
-  "createdAt": "2026-12-26T08:30:59.003Z",
+  "updatedAt": "2026-12-27 05:31:15.872",
+  "createdAt": "2026-12-26 08:30:59.003",
   "id": "2t6lL3USKQ35hE87",
   "name": "Book B Gate 2 — HKT Lunchtime Window, 14:00 Auto-Fallback & Homework Checkpoints",
   "description": null,
@@ -104,7 +104,7 @@
           ]
         },
         "additionalFields": {
-          "caption": "={{ $json.html_caption }}",
+          "caption": "={{ String($json.html_caption || '').slice(0, 1020) }}",
           "parse_mode": "HTML",
           "appendAttribution": false
         }
@@ -288,35 +288,6 @@
       }
     },
     {
-      "id": "hkt-c4",
-      "name": "Auto 14:00: Lock 12:30 Card Buttons",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "continueOnFail": true,
-      "position": [
-        720,
-        440
-      ],
-      "parameters": {
-        "resource": "message",
-        "operation": "sendMessage",
-        "chatId": "YOUR_TELEGRAM_CHAT_ID",
-        "text": "={{ $json.locked_card_html }}",
-        "additionalFields": {
-          "parse_mode": "HTML",
-          "appendAttribution": false,
-          "disable_web_page_preview": true,
-          "reply_to_message_id": "={{ Number($json.telegram_message_id || 0) || undefined }}"
-        }
-      },
-      "credentials": {
-        "telegramApi": {
-          "id": "REPLACE_CREDENTIAL_ID",
-          "name": "telegramApi"
-        }
-      }
-    },
-    {
       "id": "hkt-c5",
       "name": "Auto 14:00: If YELLOW Tier",
       "type": "n8n-nodes-base.if",
@@ -485,7 +456,7 @@
         620
       ],
       "parameters": {
-        "jsCode": "const meta = $('Auto 14:00: Build Decider SSH Command').first().json;\nconst sshOut = $('Auto 14:00: Run gate2_auto_decider.py').first().json;\nconst acct = $input.first().json || {};\nconst raw = String(sshOut.stdout || \"\").trim();\nconst jStart = raw.indexOf(\"{\");\nif (jStart < 0) throw new Error(\"gate2_auto_decider.py invalid stdout: \" + raw.slice(0, 400));\nconst res = JSON.parse(raw.slice(jStart));\n\nconst REASON_LABELS = {\n  AUTO_APPROVED_2PM_GREEN_POSITIVE_EV: \"Approved (Green tier, positive expected value)\",\n  AUTO_APPROVED_2PM_YELLOW_LOW_TAIL_POSITIVE_EV: \"Approved (Yellow tier, low downside tail, positive expected value)\",\n  AUTO_REJECTED_2PM_RED_OR_EARNINGS: \"Skipped (Red tier or upcoming earnings)\",\n  AUTO_REJECTED_2PM_YELLOW_ELEVATED_TAIL: \"Skipped (Yellow tier, elevated downside tail)\",\n  AUTO_REJECTED_2PM_NEGATIVE_OR_LOW_EV: \"Skipped (Expected value below threshold)\",\n  AUTO_REJECTED_2PM_DRAWDOWN_OR_OPS_GUARD: \"Skipped (Drawdown or operations safety guard)\",\n  AUTO_REJECTED_2PM_MAX_APPROVALS_CAP: \"Skipped (Daily auto-approval limit reached)\",\n  AUTO_REJECTED_2PM_INVALID_INPUT: \"Skipped (Incomplete signal data)\"\n};\nfunction humanReason(code) {\n  const k = String(code || \"\").trim();\n  if (REASON_LABELS[k]) return REASON_LABELS[k];\n  return k.toLowerCase().replace(/_/g, \" \").replace(/\\b\\w/g, c => c.toUpperCase()) || \"Rule-based decision\";\n}\n\nconst settledCash = Number(acct.cash || 0);\nconst sgovPrice = Number(meta.sgov_price || 100.30);\nconst decisions = res.decisions || [];\nconst approvedLive = decisions.filter(d => d.decision === \"APPROVE\" && !res.dry_run && !String(d.order_id || \"\").includes(\"-TEST-\"));\n\nlet totalBuyCost = 0;\nfor (const d of approvedLive) {\n  if (String(d.action || \"BUY\").toUpperCase() === \"BUY\") {\n    totalBuyCost += Number(d.qty || 0) * Number(d.limit_px || 0);\n  }\n}\nconst cashShortfall = Math.max(0, totalBuyCost - settledCash);\nconst sgovSellQty = cashShortfall > 0 ? Math.ceil((cashShortfall * 1.005) / sgovPrice) : 0;\n\nconst sheetUpdates = [];\nconst reportLines = [\n  \"<b>🤖 14:00 HKT Auto-Decision Report</b> | US Open \" + meta.target_us_open_date,\n  \"<code>PAPER ONLY</code> | Alpaca Paper\",\n  \"\",\n  \"Settled Cash: <b>$\" + settledCash.toLocaleString(\"en-US\", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + \"</b> | \" + (sgovSellQty > 0 ? (\"SGOV funding sell: <b>\" + sgovSellQty + \" sh</b>\") : \"No SGOV sell needed\"),\n  \"Summary: <b>\" + (res.approved || []).length + \" Approved</b> / <b>\" + (res.rejected || []).length + \" Skipped</b>\",\n  \"\"\n];\n\nfor (const d of decisions) {\n  const orig = meta.row_map[d.order_id] || {};\n  const rowNum = orig.row_num;\n  const isApprove = d.decision === \"APPROVE\";\n  const newStatus = isApprove ? \"SUBMITTED_PAPER\" : \"AUTO_REJECTED\";\n  const evStr = d.ev_score !== null && d.ev_score !== undefined ? Number(d.ev_score).toFixed(2) : \"\";\n  const execNote = \"AUTO_2PM_FALLBACK | \" + d.reason_code + (evStr ? \" | ev=\" + evStr : \"\") + \" @ \" + meta.hkt_now;\n\n  if (rowNum) {\n    sheetUpdates.push(\n      { range: \"daily_orders!M\" + rowNum + \":N\" + rowNum, values: [[newStatus, execNote]] },\n      { range: \"daily_orders!S\" + rowNum + \":S\" + rowNum, values: [[\"AUTO_2PM_FALLBACK\"]] },\n      { range: \"daily_orders!X\" + rowNum + \":Y\" + rowNum, values: [[String(d.reason_code || \"\"), evStr]] }\n    );\n  }\n  const icon = isApprove ? \"✅\" : \"⛔\";\n  const verb = isApprove ? \"Approved\" : \"Skipped\";\n  reportLines.push(\n    icon + \" <b>\" + d.ticker + \"</b> — \" + verb + \" (\" + d.qty + \" sh @ $\" + Number(d.limit_px || 0).toFixed(2) + \")\" +\n    \"\\n   \" + humanReason(d.reason_code) + (evStr ? \" • EV \" + evStr + \" / 1.00\" : \"\")\n  );\n}\n\nconst logBody = {\n  values: [[\n    meta.hkt_now,\n    \"schedule_1400_hkt\",\n    \"AUTO_2PM_FALLBACK\",\n    decisions.map(d => d.order_id).join(\",\"),\n    \"Auto-decided \" + decisions.length + \" pending row(s): approved=\" + (res.approved || []).length + \", skipped=\" + (res.rejected || []).length + (sgovSellQty > 0 ? \", sgov_sell=\" + sgovSellQty : \"\"),\n    \"14:00 HKT auto-decision completed: \" + (res.approved || []).length + \" approved, \" + (res.rejected || []).length + \" skipped (Paper Only).\",\n    approvedLive.length > 0 ? \"PAPER_ORDER_SUBMITTED\" : \"NONE\",\n    \"daily_orders, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{\n  json: {\n    needs_sgov_sell: sgovSellQty > 0,\n    sgov_order_body: sgovSellQty > 0 ? {\n      symbol: \"SGOV\",\n      qty: String(sgovSellQty),\n      side: \"sell\",\n      type: \"market\",\n      time_in_force: \"day\"\n    } : null,\n    approved_orders: approvedLive.map(d => ({\n      symbol: d.ticker,\n      qty: String(Math.floor(Number(d.qty))),\n      side: String(d.action || \"BUY\").toLowerCase(),\n      type: \"limit\",\n      time_in_force: \"day\",\n      limit_price: Number(d.limit_px).toFixed(2),\n      client_order_id: d.order_id\n    })),\n    sheet_batch_body: { valueInputOption: \"USER_ENTERED\", data: sheetUpdates },\n    log_body: logBody,\n    tg_text: reportLines.join(\"\\n\")\n  }\n}];"
+        "jsCode": "const meta = $('Auto 14:00: Build Decider SSH Command').first().json;\nconst sshOut = $('Auto 14:00: Run gate2_auto_decider.py').first().json;\nconst acct = $input.first().json || {};\nconst raw = String(sshOut.stdout || \"\").trim();\nconst jStart = raw.indexOf(\"{\");\nif (jStart < 0) throw new Error(\"gate2_auto_decider.py invalid stdout: \" + raw.slice(0, 400));\nconst res = JSON.parse(raw.slice(jStart));\n\nconst REASON_LABELS = {\n  AUTO_APPROVED_2PM_GREEN_POSITIVE_EV: \"Approved (Green tier, positive expected value)\",\n  AUTO_APPROVED_2PM_YELLOW_LOW_TAIL_POSITIVE_EV: \"Approved (Yellow tier, low downside tail, positive expected value)\",\n  AUTO_REJECTED_2PM_RED_OR_EARNINGS: \"Skipped (Red tier or upcoming earnings)\",\n  AUTO_REJECTED_2PM_YELLOW_ELEVATED_TAIL: \"Skipped (Yellow tier, elevated downside tail)\",\n  AUTO_REJECTED_2PM_NEGATIVE_OR_LOW_EV: \"Skipped (Expected value below threshold)\",\n  AUTO_REJECTED_2PM_DRAWDOWN_OR_OPS_GUARD: \"Skipped (Drawdown or operations safety guard)\",\n  AUTO_REJECTED_2PM_MAX_APPROVALS_CAP: \"Skipped (Daily auto-approval limit reached)\",\n  AUTO_REJECTED_2PM_INVALID_INPUT: \"Skipped (Incomplete signal data)\"\n};\nfunction humanReason(code) {\n  const k = String(code || \"\").trim();\n  if (REASON_LABELS[k]) return REASON_LABELS[k];\n  return k.toLowerCase().replace(/_/g, \" \").replace(/\\b\\w/g, c => c.toUpperCase()) || \"Rule-based decision\";\n}\nfunction escHtml(s) {\n  return String(s || \"\").replace(/&/g, \"&amp;\").replace(/</g, \"&lt;\").replace(/>/g, \"&gt;\");\n}\n\nconst settledCash = Number(acct.cash || 0);\nconst sgovPrice = Number(meta.sgov_price || 100.30);\nconst decisions = res.decisions || [];\nconst approvedLive = decisions.filter(d => d.decision === \"APPROVE\" && !res.dry_run && !/DRYRUN|-TEST-/i.test(String(d.order_id || \"\")));\n\nlet totalBuyCost = 0;\nfor (const d of approvedLive) {\n  if (String(d.action || \"BUY\").toUpperCase() === \"BUY\") {\n    totalBuyCost += Number(d.qty || 0) * Number(d.limit_px || 0);\n  }\n}\nconst cashShortfall = Math.max(0, totalBuyCost - settledCash);\nconst sgovSellQty = cashShortfall > 0 ? Math.ceil((cashShortfall * 1.005) / sgovPrice) : 0;\n\nconst sheetUpdates = [];\nconst cardBadges = [];\nconst reportLines = [\n  \"<b>🤖 14:00 HKT Auto-Decision Report</b> | US Open \" + meta.target_us_open_date,\n  \"<code>PAPER ONLY</code> | Alpaca Paper\",\n  \"\",\n  \"Settled Cash: <b>$\" + settledCash.toLocaleString(\"en-US\", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + \"</b> | \" + (sgovSellQty > 0 ? (\"SGOV funding sell: <b>\" + sgovSellQty + \" sh</b>\") : \"No SGOV sell needed\"),\n  \"Summary: <b>\" + (res.approved || []).length + \" Approved</b> / <b>\" + (res.rejected || []).length + \" Skipped</b>\",\n  \"\"\n];\n\nfor (const d of decisions) {\n  const orig = meta.row_map[d.order_id] || {};\n  const rowNum = orig.row_num;\n  const isApprove = d.decision === \"APPROVE\";\n  const newStatus = isApprove ? \"SUBMITTED_PAPER\" : \"AUTO_REJECTED\";\n  const evStr = d.ev_score !== null && d.ev_score !== undefined ? Number(d.ev_score).toFixed(2) : \"\";\n  const execNote = \"AUTO_2PM_FALLBACK | \" + d.reason_code + (evStr ? \" | ev=\" + evStr : \"\") + \" @ \" + meta.hkt_now;\n\n  if (rowNum) {\n    sheetUpdates.push(\n      { range: \"daily_orders!M\" + rowNum + \":N\" + rowNum, values: [[newStatus, execNote]] },\n      { range: \"daily_orders!S\" + rowNum + \":S\" + rowNum, values: [[\"AUTO_2PM_FALLBACK\"]] },\n      { range: \"daily_orders!X\" + rowNum + \":Y\" + rowNum, values: [[String(d.reason_code || \"\"), evStr]] }\n    );\n  }\n  const icon = isApprove ? \"✅\" : \"⛔\";\n  const verb = isApprove ? \"Approved\" : \"Skipped\";\n  const reasonText = humanReason(d.reason_code);\n  reportLines.push(\n    icon + \" <b>\" + d.ticker + \"</b> — \" + verb + \" (\" + d.qty + \" sh @ $\" + Number(d.limit_px || 0).toFixed(2) + \")\" +\n    \"\\n   \" + reasonText + (evStr ? \" • EV \" + evStr + \" / 1.00\" : \"\")\n  );\n\n  const tgMsgId = Number(orig.telegram_message_id || 0);\n  if (tgMsgId > 0) {\n    const badgeText = isApprove ? \"🤖 AUTO-APPROVED 14:00\" : \"🤖 AUTO-SKIPPED 14:00\";\n    const badgeStyle = isApprove ? \"success\" : \"danger\";\n    const stopPx = Number(orig.stop_px || 0);\n    const notional = Math.round(Number(d.qty || 0) * Number(d.limit_px || 0)).toLocaleString(\"en-US\");\n    let cap =\n      \"<b>Book B Lunchtime Decision</b> | \" + escHtml(d.ticker) +\n      \"\\n\" + escHtml(d.action || \"BUY\") + \" <b>\" + d.qty + \" sh</b> @ <b>$\" + Number(d.limit_px || 0).toFixed(2) + \"</b> ($\" + notional + \")\" +\n      (stopPx > 0 ? (\" | Stop $\" + stopPx.toFixed(2)) : \"\") +\n      \"\\n\\n<b>Status:</b> \" + (isApprove ? \"🤖 Auto-Approved at 14:00 HKT (Paper Only)\" : \"🤖 Auto-Skipped at 14:00 HKT\") +\n      \"\\n\" + escHtml(reasonText) + (evStr ? (\" • EV \" + evStr + \" / 1.00\") : \"\");\n    if (cap.length > 1020) cap = cap.slice(0, 1019) + \"…\";\n    cardBadges.push({\n      chat_id: \"YOUR_TELEGRAM_CHAT_ID\",\n      message_id: tgMsgId,\n      ticker: d.ticker,\n      order_id: d.order_id,\n      decision: d.decision,\n      stamped_caption: cap,\n      styled_markup: { inline_keyboard: [[{ text: badgeText, callback_data: \"noop\", style: badgeStyle }]] },\n      plain_markup: { inline_keyboard: [[{ text: badgeText, callback_data: \"noop\" }]] }\n    });\n  }\n}\n\nconst logBody = {\n  values: [[\n    meta.hkt_now,\n    \"schedule_1400_hkt\",\n    \"AUTO_2PM_FALLBACK\",\n    decisions.map(d => d.order_id).join(\",\"),\n    \"Auto-decided \" + decisions.length + \" pending row(s): approved=\" + (res.approved || []).length + \", skipped=\" + (res.rejected || []).length + (sgovSellQty > 0 ? \", sgov_sell=\" + sgovSellQty : \"\"),\n    \"14:00 HKT auto-decision completed: \" + (res.approved || []).length + \" approved, \" + (res.rejected || []).length + \" skipped (Paper Only).\",\n    approvedLive.length > 0 ? \"PAPER_ORDER_SUBMITTED\" : \"NONE\",\n    \"daily_orders, grok_activity_log\",\n    \"FALSE\",\n    \"OK\"\n  ]]\n};\n\nreturn [{\n  json: {\n    needs_sgov_sell: sgovSellQty > 0,\n    sgov_order_body: sgovSellQty > 0 ? {\n      symbol: \"SGOV\",\n      qty: String(sgovSellQty),\n      side: \"sell\",\n      type: \"market\",\n      time_in_force: \"day\"\n    } : null,\n    approved_orders: approvedLive.map(d => ({\n      symbol: d.ticker,\n      qty: String(Math.floor(Number(d.qty))),\n      side: String(d.action || \"BUY\").toLowerCase(),\n      type: \"limit\",\n      time_in_force: \"day\",\n      limit_price: Number(d.limit_px).toFixed(2),\n      client_order_id: d.order_id\n    })),\n    card_badges: cardBadges,\n    sheet_batch_body: { valueInputOption: \"USER_ENTERED\", data: sheetUpdates },\n    log_body: logBody,\n    tg_text: reportLines.join(\"\\n\")\n  }\n}];"
       }
     },
     {
@@ -842,6 +813,277 @@
       "parameters": {
         "jsCode": "const src = $('Lunch 12:30: Filter Pending For Today').item.json;\nconst sshOut = $input.item.json || {};\nconst raw = String(sshOut.stdout || \"\").trim();\nconst s = raw.indexOf(\"{\");\nif (s < 0) throw new Error(\"render_telegram_cards.py lunch_decision failed: \" + raw.slice(0, 300));\nconst parsed = JSON.parse(raw.slice(s));\nif (!parsed.ok || !parsed.png_b64) {\n  throw new Error(\"render_telegram_cards.py lunch_decision error: \" + String(parsed.error || \"no PNG\"));\n}\nconst buf = Buffer.from(parsed.png_b64, \"base64\");\nconst bin = await this.helpers.prepareBinaryData(buf, \"bookb_decision_\" + src.ticker + \".png\", \"image/png\");\nreturn [{\n  json: {\n    row_num: src.row_num,\n    signal_id: src.signal_id,\n    ticker: src.ticker,\n    approve_label: src.approve_label,\n    skip_label: src.skip_label,\n    html_caption: String((parsed.meta && parsed.meta.html_caption) || (\"<b>Lunch Decision | \" + src.ticker + \"</b>\"))\n  },\n  binary: { data: bin }\n}];"
       }
+    },
+    {
+      "id": "7ee9f369-f84f-486f-96be-6a0f277faabd",
+      "name": "Log VM: lunch card_render",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        980,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const exitCode = json.code ?? 0;\n  const res = parseStdoutJson(json);\n  const ok = Boolean(res && res.ok);\n  const meta = res?.meta || {};\n  const ticker = clean(meta.ticker || \"unknown\", 16);\n  const w = meta.width ?? \"n/a\";\n  const h = meta.height ?? \"n/a\";\n  const pngPath = clean(meta.png_path || \"n/a\", 120);\n  return { json: {\n    timestamp_hkt: ts, source: \"VM\", event_type: ok ? \"card_render\" : \"error\",\n    summary: ok ? \"Rendered 12:30 HKT lunch decision PNG for \" + ticker + \" (\" + w + \"x\" + h + \")\" : \"Failed to render 12:30 HKT lunch decision PNG\",\n    details: \"script=render_telegram_cards.py | mode=lunch_decision | ticker=\" + ticker + \" | ok=\" + ok + \" | size=\" + w + \"x\" + h + \" | png_path=\" + pngPath + \" | exit=\" + exitCode\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "4dfbd941-e852-4dea-be3c-e506dc821b9b",
+      "name": "Log TG: 12:30 lunch card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1480,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const msgId = tgMsgId(json);\n  const cap = clean(json?.result?.caption || json?.caption || \"\", 120);\n  const tm = cap.match(/\\b([A-Z]{1,5})\\b/);\n  const ticker = tm ? tm[1] : \"signal\";\n  return { json: {\n    timestamp_hkt: ts, source: \"Telegram\", event_type: \"telegram_send\",\n    summary: \"Sent 12:30 HKT interactive lunch decision photo card to @YOUR_TELEGRAM_BOT_USERNAME\",\n    details: \"mode=lunch_decision | ticker_hint=\" + ticker + \" | message_id=\" + msgId\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "0ed2b301-8c8c-41d2-bc74-35db64272751",
+      "name": "Log TG: 13:45 reminder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1220,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const msgId = tgMsgId(json);\n  const txt = clean(json?.result?.text || json?.text || \"\", 200);\n  const pm = txt.match(/(\\d+)\\s+signal\\(s\\)/i);\n  const pendingCount = pm ? pm[1] : \"n/a\";\n  return { json: {\n    timestamp_hkt: ts, source: \"Telegram\", event_type: \"telegram_send\",\n    summary: \"Sent 13:45 HKT lunchtime reminder (\" + pendingCount + \" pending)\",\n    details: \"mode=lunch_reminder_1345 | pending_count=\" + pendingCount + \" | message_id=\" + msgId\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "ab8349e5-a742-442e-99de-9979afc78a47",
+      "name": "Log TG: 14:00 lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1220,
+        340
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const msgId = tgMsgId(json);\n  return { json: {\n    timestamp_hkt: ts, source: \"Telegram\", event_type: \"telegram_send\",\n    summary: \"Sent 14:00 HKT decision window lock notice to @YOUR_TELEGRAM_BOT_USERNAME\",\n    details: \"mode=window_lock_1400 | message_id=\" + msgId\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "3b8b24ce-0053-4c52-a155-d6b374aa90bf",
+      "name": "Log VM: auto_decider",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2180,
+        620
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const exitCode = json.code ?? 0;\n  const res = parseStdoutJson(json);\n  if (!res) {\n    return { json: {\n      timestamp_hkt: ts, source: \"VM\", event_type: \"error\",\n      summary: \"14:00 HKT gate2_auto_decider.py failed to return valid JSON\",\n      details: \"script=gate2_auto_decider.py | exit=\" + exitCode\n    }};\n  }\n  const approved = Array.isArray(res.approved) ? res.approved : [];\n  const rejected = Array.isArray(res.rejected) ? res.rejected : [];\n  const brokerMode = clean(res.broker_mode || \"paper_only\", 30);\n  const dryRun = Boolean(res.dry_run);\n  const tickers = [...approved, ...rejected].map(x => clean(x?.ticker || \"\", 12)).filter(Boolean).join(\",\") || \"none\";\n  return { json: {\n    timestamp_hkt: ts, source: \"VM\", event_type: \"auto_decider\",\n    summary: \"Ran 14:00 HKT auto-decider (\" + approved.length + \" approved, \" + rejected.length + \" rejected, \" + brokerMode + \")\",\n    details: \"script=gate2_auto_decider.py | broker_mode=\" + brokerMode + \" | dry_run=\" + dryRun + \" | approved=\" + approved.length + \" | rejected=\" + rejected.length + \" | tickers=\" + tickers + \" | exit=\" + exitCode\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "805aa6e1-1749-4f85-b0c4-487d28efeb4f",
+      "name": "Log TG: 14:00 report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        3080,
+        620
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const msgId = tgMsgId(json);\n  return { json: {\n    timestamp_hkt: ts, source: \"Telegram\", event_type: \"telegram_send\",\n    summary: \"Sent 14:00 HKT Auto-Decision Report to @YOUR_TELEGRAM_BOT_USERNAME\",\n    details: \"mode=auto_decision_report_1400 | message_id=\" + msgId\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "d4082b68-ee85-454c-9a9f-170e0229ce51",
+      "name": "Log VM: homework_snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1220,
+        1140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const exitCode = json.code ?? 0;\n  const chars = String(json.stdout || \"\").trim().length;\n  const ok = exitCode === 0 && chars > 0;\n  return { json: {\n    timestamp_hkt: ts, source: \"VM\", event_type: ok ? \"homework_snapshot\" : \"error\",\n    summary: ok ? \"Exported homework snapshot markdown (\" + chars + \" chars)\" : \"Failed to export homework snapshot markdown\",\n    details: \"script=export_homework_snapshot.py | output_chars=\" + chars + \" | exit=\" + exitCode\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "2dce6ae5-2ecd-4e10-8cb3-e0ed24d60d51",
+      "name": "Log TG: homework push",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1720,
+        1140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const msgId = tgMsgId(json);\n  return { json: {\n    timestamp_hkt: ts, source: \"Telegram\", event_type: \"telegram_send\",\n    summary: \"Pushed homework snapshot summary to @YOUR_TELEGRAM_BOT_USERNAME\",\n    details: \"mode=homework_snapshot | message_id=\" + msgId\n  }};\n});\n"
+      }
+    },
+    {
+      "id": "313f0533-fab1-498a-a1e1-6a4399a6c4e0",
+      "name": "Append vm_telegram_log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        3200,
+        1280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/vm_telegram_log!A:E:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[ $json.timestamp_hkt, $json.source, $json.event_type, $json.summary, $json.details ]] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
+        }
+      }
+    },
+    {
+      "id": "auto-expand-badges-001",
+      "name": "Auto 14:00: Expand Card Badges",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        820
+      ],
+      "parameters": {
+        "jsCode": "const badges = ($input.first().json && $input.first().json.card_badges) || [];\nreturn badges.map(b => ({ json: b }));"
+      }
+    },
+    {
+      "id": "auto-stamp-cap-001",
+      "name": "Auto 14:00: Stamp Card Caption",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2560,
+        820
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOOK_B_BOT_TOKEN }}/editMessageCaption",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, message_id: $json.message_id, caption: $json.stamped_caption, parse_mode: 'HTML' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "auto-lock-styled-001",
+      "name": "Auto 14:00: Lock Styled Badge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2800,
+        820
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOOK_B_BOT_TOKEN }}/editMessageReplyMarkup",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $('Auto 14:00: Expand Card Badges').item.json.chat_id, message_id: $('Auto 14:00: Expand Card Badges').item.json.message_id, reply_markup: $('Auto 14:00: Expand Card Badges').item.json.styled_markup }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "auto-if-style-rej-001",
+      "name": "Auto 14:00: If Style Rejected",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3040,
+        820
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-auto-style-ok",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "auto-lock-plain-001",
+      "name": "Auto 14:00: Lock Plain Badge Fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        3280,
+        760
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $env.TELEGRAM_BOOK_B_BOT_TOKEN }}/editMessageReplyMarkup",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $('Auto 14:00: Expand Card Badges').item.json.chat_id, message_id: $('Auto 14:00: Expand Card Badges').item.json.message_id, reply_markup: $('Auto 14:00: Expand Card Badges').item.json.plain_markup }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      }
     }
   ],
   "connections": {
@@ -883,6 +1125,11 @@
         [
           {
             "node": "Lunch 12:30: Save telegram_message_id",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log TG: 12:30 lunch card",
             "type": "main",
             "index": 0
           }
@@ -947,11 +1194,6 @@
     "Auto 14:00: Parse Pending Candidates": {
       "main": [
         [
-          {
-            "node": "Auto 14:00: Lock 12:30 Card Buttons",
-            "type": "main",
-            "index": 0
-          },
           {
             "node": "Auto 14:00: If YELLOW Tier",
             "type": "main",
@@ -1040,6 +1282,11 @@
             "node": "Auto 14:00: Fetch Alpaca Paper Account",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log VM: auto_decider",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1065,6 +1312,11 @@
           },
           {
             "node": "Auto 14:00: Update daily_orders",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Auto 14:00: Expand Card Badges",
             "type": "main",
             "index": 0
           }
@@ -1184,6 +1436,11 @@
             "node": "Homework: Split Markdown <=3900 Chars",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log VM: homework_snapshot",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1206,6 +1463,11 @@
             "node": "Lunch 12:30: Prepare Photo Binary",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log VM: lunch card_render",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1215,6 +1477,189 @@
         [
           {
             "node": "Lunch 12:30: Send Interactive Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminder 13:45: Send Telegram": {
+      "main": [
+        [
+          {
+            "node": "Log TG: 13:45 reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto 14:00: Send Execution Report Telegram": {
+      "main": [
+        [
+          {
+            "node": "Log TG: 14:00 report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Homework: Push Summary to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Log TG: homework push",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log VM: lunch card_render": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log TG: 12:30 lunch card": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log TG: 13:45 reminder": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log TG: 14:00 lock": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log VM: auto_decider": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log TG: 14:00 report": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log VM: homework_snapshot": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log TG: homework push": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto 14:00: Expand Card Badges": {
+      "main": [
+        [
+          {
+            "node": "Auto 14:00: Stamp Card Caption",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto 14:00: Stamp Card Caption": {
+      "main": [
+        [
+          {
+            "node": "Auto 14:00: Lock Styled Badge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto 14:00: Lock Styled Badge": {
+      "main": [
+        [
+          {
+            "node": "Auto 14:00: If Style Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto 14:00: If Style Rejected": {
+      "main": [
+        [
+          {
+            "node": "Auto 14:00: Lock Plain Badge Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log TG: 14:00 lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto 14:00: Lock Plain Badge Fallback": {
+      "main": [
+        [
+          {
+            "node": "Log TG: 14:00 lock",
             "type": "main",
             "index": 0
           }
@@ -1270,33 +1715,9 @@
     }
   },
   "meta": null,
-  "nodeGroups": [],
   "pinData": null,
-  "activeVersionId": "40a5c626-147d-4bf7-a136-de973fb7fd5e",
-  "versionCounter": 7,
+  "activeVersionId": null,
   "triggerCount": 5,
-  "sourceWorkflowId": null,
-  "tags": [],
-  "shared": [
-    {
-      "updatedAt": "2026-12-26T08:30:59.010Z",
-      "createdAt": "2026-12-26T08:30:59.010Z",
-      "role": "workflow:owner",
-      "workflowId": "2t6lL3USKQ35hE87",
-      "projectId": "Y6dvuQ4nzKWg3ve8",
-      "project": {
-        "updatedAt": "2026-11-11T08:52:00.756Z",
-        "createdAt": "2026-10-25T08:15:55.427Z",
-        "id": "Y6dvuQ4nzKWg3ve8",
-        "name": "Dominic Yu <dominic.cl.yu@gmail.com>",
-        "type": "personal",
-        "icon": null,
-        "description": null,
-        "customTelemetryTags": [],
-        "creatorId": "46b37ab2-65ff-46bb-aa28-a54d8ee86a74"
-      }
-    }
-  ],
   "versionMetadata": {
     "name": null,
     "description": null

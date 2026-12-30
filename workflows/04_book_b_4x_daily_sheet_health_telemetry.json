@@ -1,0 +1,460 @@
+{
+  "updatedAt": "2026-12-26 17:13:23.618",
+  "createdAt": "2026-12-26 17:12:10.471",
+  "id": "HhhJycMH4siyh7NA",
+  "name": "Book B — 4x/Day Sheet Health Telemetry",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "tel-sched",
+      "name": "Schedule 4x/Day HKT + Weekend",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "25 5 * * 2-6"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "20 12 * * 1-5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "5 14 * * 1-5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "45 22 * * 1-5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 12 * * 0,6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tel-manual",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "tel-ssh",
+      "name": "Check (a): Engine VM Health Probe",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        280,
+        100
+      ],
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "/opt/book-b/.venv/bin/python /opt/book-b/vm_health_probe.py --json"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "sshPrivateKey"
+        }
+      }
+    },
+    {
+      "id": "tel-local",
+      "name": "Check (b): n8n Local Healthz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        520,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:5678/healthz",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "tel-wfs",
+      "name": "Check (c): Core Workflows Active",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        760,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:5678/api/v1/workflows?limit=50",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "httpHeaderAuth"
+        }
+      }
+    },
+    {
+      "id": "tel-ngrok",
+      "name": "Check (d): ngrok Tunnel Healthz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1000,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://REPLACE_WITH_N8N_NGROK_HOST/healthz",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "tel-alpaca",
+      "name": "Check (e): Alpaca Paper Clock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1240,
+        100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://paper-api.alpaca.markets/v2/clock",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "httpCustomAuth"
+        }
+      }
+    },
+    {
+      "id": "tel-rollup",
+      "name": "Build Snapshot & Rollup Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst hktFmt = new Intl.DateTimeFormat('en-CA', {\n  timeZone: 'Asia/Hong_Kong',\n  year: 'numeric', month: '2-digit', day: '2-digit',\n  hour: '2-digit', minute: '2-digit', hour12: false\n}).formatToParts(now);\nconst p = Object.fromEntries(hktFmt.map(x => [x.type, x.value]));\nconst updatedAtHkt = `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute} HKT`;\n\nfunction safeFirst(nodeName) {\n  try { return $(nodeName).first()?.json || {}; } catch (e) { return { error: String(e) }; }\n}\n\nconst sshRaw = safeFirst('Check (a): Engine VM Health Probe');\nconst localRaw = safeFirst('Check (b): n8n Local Healthz');\nconst wfsRaw = safeFirst('Check (c): Core Workflows Active');\nconst ngrokRaw = safeFirst('Check (d): ngrok Tunnel Healthz');\nconst alpacaRaw = safeFirst('Check (e): Alpaca Paper Clock');\n\n// Parse Engine VM probe JSON\nlet probe = null;\nlet probeErr = null;\nif (sshRaw.error) {\n  probeErr = String(sshRaw.error);\n} else {\n  const stdout = String(sshRaw.stdout || '').trim();\n  const sIdx = stdout.indexOf('{');\n  const eIdx = stdout.lastIndexOf('}');\n  if (sIdx >= 0 && eIdx > sIdx) {\n    try { probe = JSON.parse(stdout.slice(sIdx, eIdx + 1)); }\n    catch (err) { probeErr = 'Invalid probe JSON: ' + err.message; }\n  } else {\n    probeErr = 'Empty or non-JSON SSH stdout';\n  }\n}\n\nconst rows = [\n  ['component', 'metric', 'value', 'status', 'updated_at_hkt']\n];\nconst issues = [];\n\nfunction addRow(comp, metric, val, status) {\n  rows.push([comp, metric, String(val), status, updatedAtHkt]);\n  if (status !== 'HEALTHY') {\n    issues.push(`${comp} ${metric}: ${val} (${status})`);\n  }\n}\n\nif (probe) {\n  const up = Number(probe.uptime_hours);\n  addRow('engine_vm', 'uptime_hours', Number.isFinite(up) ? up.toFixed(2) : 'N/A', Number.isFinite(up) && up >= 0 ? 'HEALTHY' : 'CRITICAL');\n\n  const cpu = Number(probe.cpu_load);\n  const cpuStr = probe.cpu_load_1m_5m_15m ? `${cpu} (${probe.cpu_load_1m_5m_15m})` : String(probe.cpu_load);\n  const cpuSt = !Number.isFinite(cpu) ? 'CRITICAL' : (cpu >= 4.0 ? 'CRITICAL' : (cpu >= 2.0 ? 'WARN' : 'HEALTHY'));\n  addRow('engine_vm', 'cpu_load', cpuStr, cpuSt);\n\n  const ram = Number(probe.ram_avail_mb);\n  const swap = Number(probe.swap_free_mb);\n  const ramSt = !Number.isFinite(ram) ? 'CRITICAL' : (ram < 200 ? 'CRITICAL' : (ram < 400 ? 'WARN' : 'HEALTHY'));\n  addRow('engine_vm', 'ram_and_swap', `RAM ${ram} MB / Swap ${swap} MB`, ramSt);\n\n  const dFree = Number(probe.disk_free_gb);\n  const dFreeSt = !Number.isFinite(dFree) ? 'CRITICAL' : (dFree < 2 ? 'CRITICAL' : (dFree < 5 ? 'WARN' : 'HEALTHY'));\n  addRow('engine_vm', 'disk_free_gb', `${dFree} GB`, dFreeSt);\n\n  const dPct = Number(probe.disk_used_pct);\n  const dPctSt = !Number.isFinite(dPct) ? 'CRITICAL' : (dPct >= 90 ? 'CRITICAL' : (dPct >= 80 ? 'WARN' : 'HEALTHY'));\n  addRow('engine_vm', 'disk_used_pct', `${dPct}%`, dPctSt);\n\n  addRow('engine_vm', 'venv_ok', String(Boolean(probe.venv_ok)), probe.venv_ok === true ? 'HEALTHY' : 'CRITICAL');\n  addRow('engine_vm', 'data_csvs_ok', String(Boolean(probe.data_csvs_ok)), probe.data_csvs_ok === true ? 'HEALTHY' : 'CRITICAL');\n\n  for (const k of ['stocks_last_date', 'benchmarks_last_date', 'readiness_as_of_date', 'top12_rebalance_date']) {\n    const v = String(probe[k] || '');\n    addRow('engine_vm', k, v || 'MISSING', /^\\d{4}-\\d{2}-\\d{2}$/.test(v) ? 'HEALTHY' : 'WARN');\n  }\n\n  const bm = String(probe.broker_mode || '');\n  addRow('engine_vm', 'broker_mode', bm || 'UNKNOWN', bm === 'paper_only' ? 'HEALTHY' : 'CRITICAL');\n\n  const pDays = Number(probe.paper_trading_days);\n  addRow('engine_vm', 'paper_trading_days', Number.isFinite(pDays) ? String(pDays) : 'N/A', Number.isFinite(pDays) && pDays >= 0 ? 'HEALTHY' : 'WARN');\n\n  const errs = Number(probe.ops_error_count);\n  const errSt = !Number.isFinite(errs) ? 'WARN' : (errs >= 5 ? 'CRITICAL' : (errs > 0 ? 'WARN' : 'HEALTHY'));\n  addRow('engine_vm', 'ops_error_count', Number.isFinite(errs) ? String(errs) : 'N/A', errSt);\n} else {\n  const engineMetrics = [\n    'uptime_hours', 'cpu_load', 'ram_and_swap', 'disk_free_gb', 'disk_used_pct',\n    'venv_ok', 'data_csvs_ok', 'stocks_last_date', 'benchmarks_last_date',\n    'readiness_as_of_date', 'top12_rebalance_date', 'broker_mode',\n    'paper_trading_days', 'ops_error_count'\n  ];\n  for (const m of engineMetrics) {\n    addRow('engine_vm', m, `SSH_PROBE_ERROR: ${(probeErr || 'unreachable').slice(0, 80)}`, 'CRITICAL');\n  }\n}\n\n// Check (b) + (c): n8n local healthz & 3 core workflows active\nconst localOk = !localRaw.error && String(localRaw.status || '').toLowerCase() === 'ok';\nconst coreIds = ['AowKBNhoREVQWSjE', 'USnhZdRmzMrPJ9lq', '2t6lL3USKQ35hE87'];\nconst wfList = Array.isArray(wfsRaw.data) ? wfsRaw.data : [];\nconst wfMap = Object.fromEntries(wfList.map(w => [w.id, Boolean(w.active)]));\nconst activeCount = coreIds.filter(id => wfMap[id] === true).length;\nconst inactiveIds = coreIds.filter(id => wfMap[id] !== true);\nconst n8nSt = (localOk && activeCount === 3) ? 'HEALTHY' : 'CRITICAL';\nconst n8nVal = `healthz=${localOk ? 'ok' : 'fail'}; core workflows active=${activeCount}/3${inactiveIds.length ? ' (inactive: ' + inactiveIds.join(', ') + ')' : ''}`;\naddRow('n8n_vm', 'n8n_and_workflows', n8nVal, n8nSt);\n\n// Check (d): ngrok tunnel healthz\nconst ngrokOk = !ngrokRaw.error && String(ngrokRaw.status || '').toLowerCase() === 'ok';\naddRow('n8n_vm', 'ngrok_tunnel', ngrokOk ? 'HTTP 200 ok (REPLACE_WITH_N8N_NGROK_HOST)' : `FAIL: ${String(ngrokRaw.error || ngrokRaw.message || 'bad response').slice(0, 80)}`, ngrokOk ? 'HEALTHY' : 'CRITICAL');\n\n// Check (e): Alpaca Paper clock (strictly paper_only)\nconst alpacaOk = !alpacaRaw.error && Boolean(alpacaRaw.timestamp);\nconst alpacaVal = alpacaOk\n  ? `HTTP 200 (paper_only; market ${alpacaRaw.is_open ? 'open' : 'closed'})`\n  : `FAIL: ${String(alpacaRaw.error || alpacaRaw.message || 'unreachable').slice(0, 80)}`;\naddRow('broker', 'alpaca_paper_clock', alpacaVal, alpacaOk ? 'HEALTHY' : 'CRITICAL');\n\n// Roll up overall status\nconst statuses = rows.slice(1).map(r => r[3]);\nlet overallStatus = 'HEALTHY';\nif (statuses.includes('CRITICAL') || (probe && probe.overall_status === 'CRITICAL')) {\n  overallStatus = 'CRITICAL';\n} else if (statuses.includes('WARN') || (probe && probe.overall_status === 'WARN')) {\n  overallStatus = 'WARN';\n}\n\nconst summary = overallStatus === 'HEALTHY'\n  ? `All Book B systems healthy (Engine VM, n8n 3/3 active, ngrok, Alpaca Paper).`\n  : `Book B health check flagged ${overallStatus} (${issues.length} issue${issues.length === 1 ? '' : 's'}).`;\n\nconst details = probe\n  ? `overall=${overallStatus}; uptime=${probe.uptime_hours}h; cpu=${probe.cpu_load}; ram=${probe.ram_avail_mb}MB; disk=${probe.disk_used_pct}% (${probe.disk_free_gb}GB free); data=${probe.stocks_last_date}; mode=${probe.broker_mode}; n8n=3/${activeCount}; ngrok=${ngrokOk ? 'ok' : 'fail'}; alpaca=${alpacaOk ? 'ok' : 'fail'}`\n  : `overall=${overallStatus}; engine_probe_error=${probeErr}; n8n_active=${activeCount}/3; ngrok=${ngrokOk ? 'ok' : 'fail'}; alpaca=${alpacaOk ? 'ok' : 'fail'}`;\n\nconst alertLines = [\n  `<b>Book B Health Alert — ${overallStatus}</b>`,\n  `Checked at: ${updatedAtHkt}`,\n  '',\n  ...issues.slice(0, 8).map(x => `• ${x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}`),\n  '',\n  `Mode: Paper Trading Only`\n];\n\nreturn [{\n  json: {\n    updated_at_hkt: updatedAtHkt,\n    overall_status: overallStatus,\n    snapshot_values: rows,\n    log_values: [[updatedAtHkt, 'n8n', 'VM_HEALTH', summary, details]],\n    alert_html: alertLines.join('\\n').slice(0, 3800)\n  }\n}];"
+      }
+    },
+    {
+      "id": "tel-snap",
+      "name": "Overwrite vm_health_snapshot!A1:E18",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1740,
+        100
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/vm_health_snapshot!A1:E18?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ range: 'vm_health_snapshot!A1:E18', majorDimension: 'ROWS', values: $('Build Snapshot & Rollup Status').first().json.snapshot_values }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
+        }
+      }
+    },
+    {
+      "id": "tel-log",
+      "name": "Append vm_telegram_log VM_HEALTH",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2000,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/vm_telegram_log!A:E:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ majorDimension: 'ROWS', values: $('Build Snapshot & Rollup Status').first().json.log_values }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
+        }
+      }
+    },
+    {
+      "id": "tel-if",
+      "name": "IF Degraded (WARN or CRITICAL)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2260,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-degraded",
+              "leftValue": "={{ $('Build Snapshot & Rollup Status').first().json.overall_status }}",
+              "rightValue": "HEALTHY",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "tel-tg",
+      "name": "Send Telegram Health Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2520,
+        40
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $('Build Snapshot & Rollup Status').first().json.alert_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "telegramApi"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule 4x/Day HKT + Weekend": {
+      "main": [
+        [
+          {
+            "node": "Check (a): Engine VM Health Probe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check (a): Engine VM Health Probe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check (a): Engine VM Health Probe": {
+      "main": [
+        [
+          {
+            "node": "Check (b): n8n Local Healthz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check (b): n8n Local Healthz": {
+      "main": [
+        [
+          {
+            "node": "Check (c): Core Workflows Active",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check (c): Core Workflows Active": {
+      "main": [
+        [
+          {
+            "node": "Check (d): ngrok Tunnel Healthz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check (d): ngrok Tunnel Healthz": {
+      "main": [
+        [
+          {
+            "node": "Check (e): Alpaca Paper Clock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check (e): Alpaca Paper Clock": {
+      "main": [
+        [
+          {
+            "node": "Build Snapshot & Rollup Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Snapshot & Rollup Status": {
+      "main": [
+        [
+          {
+            "node": "Overwrite vm_health_snapshot!A1:E18",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Overwrite vm_health_snapshot!A1:E18": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log VM_HEALTH",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append vm_telegram_log VM_HEALTH": {
+      "main": [
+        [
+          {
+            "node": "IF Degraded (WARN or CRITICAL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Degraded (WARN or CRITICAL)": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Health Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "saveManualExecutions": true,
+    "timezone": "Asia/Hong_Kong",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Schedule 4x/Day HKT + Weekend": {
+      "recurrenceRules": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  },
+  "meta": null,
+  "pinData": null,
+  "activeVersionId": null,
+  "triggerCount": 1,
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

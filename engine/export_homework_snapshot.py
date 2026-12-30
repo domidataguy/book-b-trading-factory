@@ -291,32 +291,27 @@ def build_section1(state: Dict[str, Any], sheet: Dict[str, Any], broker: Optiona
 
     if BENCH_CSV.exists():
         bench = pd.read_csv(BENCH_CSV)
-        bench["Date"] = pd.to_datetime(bench["Date"]).dt.date
-        qqq = bench[bench["ticker"].astype(str).str.upper() == "QQQ"].set_index("Date")["Close"].astype(float).sort_index()
-        pre = qqq[qqq.index < WINDOW_START]
-        qqq_base_date = pre.index[-1] if len(pre) else None
-        qqq_base = float(pre.iloc[-1]) if len(pre) else None
     else:
-        qqq = pd.Series(dtype=float)
-        qqq_base_date = None
-        qqq_base = None
+        bench = pd.DataFrame({"Date": pd.Series(dtype="datetime64[ns]"), "ticker": pd.Series(dtype=str), "Close": pd.Series(dtype=float)})
+    bench["Date"] = pd.to_datetime(bench["Date"]).dt.date
+    qqq = bench[bench["ticker"].astype(str).str.upper() == "QQQ"].set_index("Date")["Close"].astype(float).sort_index()
+    pre = qqq[qqq.index < WINDOW_START]
+    qqq_base_date = pre.index[-1] if len(pre) else None
+    qqq_base = float(pre.iloc[-1]) if len(pre) else None
 
-    fallback_ann = SGOV_FALLBACK_ANNUAL
     if CASH_SWEEP_CSV.exists():
         cs = pd.read_csv(CASH_SWEEP_CSV)
-        cs["Date"] = pd.to_datetime(cs["Date"]).dt.date
-        sg = cs[cs["ticker"].astype(str).str.upper() == "SGOV"].sort_values("Date")
-        sg_adj = sg.set_index("Date")["Adj_Close"].astype(float)
-        sg_last_date = sg_adj.index[-1] if len(sg_adj) else None
-        trail = sg["daily_total_return"].astype(float).tail(60)
-        trailing_ann = float((1.0 + trail.mean()) ** 252 - 1.0) if len(trail) else None
-        sg_pre = sg_adj[sg_adj.index < WINDOW_START]
-        sg_base_date = sg_pre.index[-1] if len(sg_pre) else None
     else:
-        sg_adj = pd.Series(dtype=float)
-        sg_last_date = None
-        trailing_ann = None
-        sg_base_date = None
+        cs = pd.DataFrame({"Date": pd.Series(dtype="datetime64[ns]"), "ticker": pd.Series(dtype=str), "Adj_Close": pd.Series(dtype=float), "daily_total_return": pd.Series(dtype=float)})
+    cs["Date"] = pd.to_datetime(cs["Date"]).dt.date
+    sg = cs[cs["ticker"].astype(str).str.upper() == "SGOV"].sort_values("Date")
+    sg_adj = sg.set_index("Date")["Adj_Close"].astype(float)
+    sg_last_date = sg_adj.index[-1] if len(sg_adj) else None
+    trail = sg["daily_total_return"].astype(float).tail(60)
+    trailing_ann = float((1.0 + trail.mean()) ** 252 - 1.0) if len(trail) else None
+    fallback_ann = SGOV_FALLBACK_ANNUAL
+    sg_pre = sg_adj[sg_adj.index < WINDOW_START]
+    sg_base_date = sg_pre.index[-1] if len(sg_pre) else None
 
     def sgov_index(d: Optional[date]) -> Tuple[Optional[float], str]:
         if d is None or sg_base_date is None:
@@ -472,16 +467,16 @@ def build_section2(top12_state: Dict[str, Any]) -> Dict[str, Any]:
     if STOCKS_CSV.exists() and BENCH_CSV.exists():
         data = load_and_prepare_market_data(STOCKS_CSV, BENCH_CSV)
         idx = data["c"].index
-        last_bar: Optional[date] = idx.max().date()
+        last_bar = idx.max().date()
     else:
-        data = {}
+        data = None
         idx = pd.DatetimeIndex([])
         last_bar = None
 
     def snap(d: date) -> Dict[str, Any]:
         ts = pd.Timestamp(d)
         base = {"rebalance_date": d.isoformat(), "is_w_fri_period_end": is_w_fri_period_end_trading_day(d)}
-        if not data or ts not in idx:
+        if data is None or ts not in idx:
             return {**base, "status": "PENDING_CLOSE_NOT_SYNCED", "tickers": [], "leaders": []}
         leaders = top12_on(data, ts)
         return {**base, "status": "COMPUTED", "tickers": [x["ticker"] for x in leaders], "leaders": leaders}
@@ -515,7 +510,7 @@ def build_section2(top12_state: Dict[str, Any]) -> Dict[str, Any]:
         rotation = {"status": "PENDING_2026_12_31_CLOSE", "retained": [], "added": [], "dropped": [], "rank_changes": []}
 
     return {
-        "state_csv_last_bar": last_bar.isoformat() if last_bar is not None else None,
+        "state_csv_last_bar": last_bar.isoformat() if last_bar else None,
         "persisted_top12_state": persisted,
         "top12_2026_12_24": a,
         "top12_2026_12_31": b,
@@ -707,47 +702,58 @@ def compute_parity(
     nlv_for_invested: Optional[float],
     closed_trades: List[Dict[str, Any]],
     profit_factor: Optional[float] = None,
+    sgov_mv: Optional[float] = None,
+    nlv_for_sgov: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Live Paper vs Gate-1 OOS Graph V1.2 parity metrics (pure, deterministic)."""
+    """Live paper vs Gate-1 backtest comparison (pure, deterministic)."""
     import math
     days = max(0, int(days or 0))
     live_cum = ((nlv_current / baseline_nlv) - 1.0) * 100.0 if (nlv_current is not None and baseline_nlv) else None
     exp = ((1.0 + G1_DAILY_DRIFT_PCT / 100.0) ** days - 1.0) * 100.0 if days > 0 else 0.0
-    z = None
-    if days > 0 and live_cum is not None:
-        z = (live_cum - exp) / (G1_DAILY_SIGMA_PCT * math.sqrt(days))
-    if z is None:
-        tag = "Early Sample" if days == 0 else "n/a"
-    elif abs(z) <= 1.0:
-        tag = "On Pace (|Z| <= 1.0)"
-    elif abs(z) <= 2.0:
-        tag = "Watch (1.0 < |Z| <= 2.0)"
+    band = 0.94 * math.sqrt(days) if days > 0 else 0.0
+    if days == 0 or live_cum is None:
+        tag = "QUIET"
+    elif live_cum > exp + band:
+        tag = "AHEAD"
+    elif live_cum < exp - band:
+        tag = "QUIET"
     else:
-        tag = "Drift Alert (|Z| > 2.0)"
+        tag = "ON PACE"
     trades = [t for t in (closed_trades or []) if isinstance(t, dict) and str(t.get("ticker", "")).upper() != "SGOV"]
     n_closed = len(trades)
     win = (sum(1 for t in trades if (to_float(t.get("net_pnl")) or 0.0) > 0) / n_closed * 100.0) if n_closed else None
     invested = (equity_mv / nlv_for_invested * 100.0) if (equity_mv is not None and nlv_for_invested) else None
+    sgov_base = nlv_for_sgov if nlv_for_sgov else nlv_for_invested
+    sgov_pct = (sgov_mv / sgov_base * 100.0) if (sgov_mv is not None and sgov_base) else None
+    live_net = (nlv_current - baseline_nlv) if (nlv_current is not None and baseline_nlv is not None) else None
+    weeks = days / 5.0 if days > 0 else 0.0
+    tpw = (n_closed / weeks) if weeks > 0 else None
     return {
         "days": days,
         "nlv_current_usd": round(nlv_current, 2) if nlv_current is not None else None,
         "baseline_nlv_usd": round(baseline_nlv, 2) if baseline_nlv is not None else None,
+        "live_net_usd": round(live_net, 2) if live_net is not None else None,
         "live_cum_pct": round(live_cum, 4) if live_cum is not None else None,
         "exp_g1_cum_pct": round(exp, 4),
-        "z_score": round(z, 4) if z is not None else None,
+        "normal_band_pct": round(band, 4),
         "pace_status": tag,
         "live_max_dd_pct": round(live_max_dd_pct, 4) if live_max_dd_pct is not None else 0.0,
         "mean_slippage_bps": round(mean_slippage_bps, 2) if (mean_slippage_bps is not None and fills_recorded) else None,
         "fills_recorded": int(fills_recorded or 0),
         "equity_invested_pct": round(invested, 2) if invested is not None else None,
+        "sgov_cash_pct": round(sgov_pct, 2) if sgov_pct is not None else None,
         "closed_trades": n_closed,
+        "trades_per_week": round(tpw, 2) if tpw is not None else None,
         "profit_factor": profit_factor if n_closed else None,
         "win_rate_pct": round(win, 2) if win is not None else None,
         "gate1_baseline": {
             "cagr_pct": G1_CAGR_PCT, "daily_drift_pct": G1_DAILY_DRIFT_PCT, "daily_sigma_pct": G1_DAILY_SIGMA_PCT,
+            "normal_band_sigma_pct": 0.94,
             "max_dd_pct": G1_MAX_DD_PCT, "gate2_dd_cap_pct": G1_GATE2_DD_CAP_PCT,
             "slippage_cap_bps": G1_SLIPPAGE_CAP_BPS,
-            "avg_invested_pct": G1_AVG_INVESTED_PCT, "profit_factor": G1_PF, "win_rate_pct": G1_WIN_RATE_PCT,
+            "avg_invested_pct": G1_AVG_INVESTED_PCT, "avg_tbill_cash_pct": 61.4,
+            "trades_per_week": 1.1,
+            "profit_factor": G1_PF, "win_rate_pct": G1_WIN_RATE_PCT,
         },
     }
 
@@ -780,6 +786,8 @@ def build_live_vs_gate1_parity(state: Dict[str, Any], live: Optional[Dict[str, A
         nlv_for_invested=nlv_inv,
         closed_trades=list(state.get("closed_trades") or []),
         profit_factor=to_float(m.get("profit_factor")),
+        sgov_mv=to_float((live or {}).get("sgov_market_value")) if live is not None else None,
+        nlv_for_sgov=nlv_inv,
     )
 
 
@@ -800,31 +808,48 @@ def _pct(v: Optional[float], nd: int = 2, signed: bool = False) -> str:
     return (f"{v:+.{nd}f}%" if signed else f"{v:.{nd}f}%")
 
 
+def _money_signed(v: Optional[float]) -> str:
+    if v is None:
+        return "n/a"
+    if v < 0:
+        return "-$" + format(abs(v), ",.0f")
+    if v > 0:
+        return "+$" + format(v, ",.0f")
+    return "$0"
+
+
 def render_parity_md(pz: Dict[str, Any]) -> List[str]:
     L: List[str] = []
     days = int(pz.get("days") or 0)
-    z = pz.get("z_score")
-    ztxt = "n/a" if z is None else f"{z:+.2f}"
-    slip = pz.get("mean_slippage_bps")
-    slip_txt = "n/a" if slip is None else f"{slip:.2f} bps"
-    pf = pz.get("profit_factor")
+    net_txt = _money_signed(pz.get("live_net_usd"))
+    live_pct = _pct(pz.get("live_cum_pct"), 2, True)
+    tag = str(pz.get("pace_status") or "QUIET")
+    band = pz.get("normal_band_pct")
+    band_txt = "n/a" if band is None else "±" + format(band, ".2f") + "%"
     win = pz.get("win_rate_pct")
-    pf_txt = "n/a" if pf is None else f"{pf:.2f}x"
+    pf = pz.get("profit_factor")
     win_txt = "n/a" if win is None else f"{win:.1f}%"
-    dd = pz.get("live_max_dd_pct")
-    dd_txt = "0.00%" if not dd else f"{dd:.2f}%"
-    L.append("## Live Paper vs. Gate-1 Backtest Parity (OOS Graph V1.2)")
+    pf_txt = "n/a" if pf is None else f"{pf:.2f}x"
+    dd = pz.get("live_max_dd_pct") or 0.0
+    dd_txt = "0.00%" if abs(dd) < 0.005 else f"{dd:.2f}%"
+    n_closed = int(pz.get("closed_trades") or 0)
+    tpw = pz.get("trades_per_week")
+    tpw_txt = "n/a" if tpw is None else f"{tpw:.1f}/wk"
+    sgov = pz.get("sgov_cash_pct")
+    sgov_txt = "n/a" if sgov is None else f"{sgov:.1f}%"
+    slip = pz.get("mean_slippage_bps")
+    slip_txt = "n/a" if slip is None else f"{slip:.1f} bps"
+    L.append("## LIVE PAPER vs. GATE-1 BACKTEST (2022–2026 OOS, Graph V1.2, 281 Trades)")
     L.append("")
-    L.append(f"- Finalized paper trading sessions: **{days}** | Live cumulative return uses the finalized ledger NLV versus the baseline NLV.")
-    L.append(f"- Gate-1 baseline: CAGR **+{G1_CAGR_PCT:.2f}%**, daily drift **+{G1_DAILY_DRIFT_PCT:.4f}%**, daily sigma **{G1_DAILY_SIGMA_PCT:.3f}%**, OOS max drawdown **{G1_MAX_DD_PCT:.2f}%** (Gate-2 cap **{G1_GATE2_DD_CAP_PCT:.1f}%**).")
+    L.append(f"- Finalized paper trading sessions: **{days}**. Return pace status: **{tag}**.")
     L.append("")
-    L.append("| Metric | Live Paper | Gate-1 OOS Graph V1.2 | Status |")
+    L.append("| Row | Live Paper | Gate-1 Backtest | Status |")
     L.append("|---|---|---|---|")
-    L.append("| Return Pace & Tracking Z-Score | " + f"{_pct(pz.get('live_cum_pct'), 2, True)} live over {days}d | " + f"{_pct(pz.get('exp_g1_cum_pct'), 2, True)} expected | Z = {ztxt} ({pz.get('pace_status')}) |")
-    L.append("| Max Drawdown | " + f"{dd_txt} | {G1_MAX_DD_PCT:.2f}% OOS (Gate-2 cap {G1_GATE2_DD_CAP_PCT:.1f}%) | " + ("Within cap" if (dd or 0) >= G1_GATE2_DD_CAP_PCT else "Beyond Gate-2 cap") + " |")
-    L.append("| Realized Slippage | " + f"{slip_txt} ({pz.get('fills_recorded', 0)} fills) | {G1_SLIPPAGE_CAP_BPS:.1f} bps budget | " + ("No fills yet" if slip is None else ("Within budget" if slip <= G1_SLIPPAGE_CAP_BPS else "Over budget")) + " |")
-    L.append("| Equity Invested % (ex-SGOV) | " + f"{_pct(pz.get('equity_invested_pct'))} live | {G1_AVG_INVESTED_PCT:.2f}% OOS average | Open equities / NLV |")
-    L.append("| Profit Factor & Win Rate | " + f"{pf_txt} / {win_txt} ({pz.get('closed_trades', 0)} closed trades) | {G1_PF:.2f}x / {G1_WIN_RATE_PCT:.1f}% | " + ("No closed trades yet" if not pz.get("closed_trades") else "Realized") + " |")
+    L.append("| Return Pace | " + f"Live Net {net_txt} ({live_pct}) over {days} sessions | +{G1_CAGR_PCT:.2f}%/yr (+0.06%/d, +0.28%/wk; normal band ±0.94%*sqrt(days), now {band_txt}) | {tag} |")
+    L.append("| Win & Payoff | " + f"Live Win {win_txt} and PF {pf_txt} ({n_closed} closed trades) | {G1_WIN_RATE_PCT:.1f}% Win and {G1_PF:.2f}x Profit Factor (" + "$1.61 won per $1 lost) | " + ("No closed trades yet" if not n_closed else "Realized") + " |")
+    L.append("| Drawdown Safety | " + f"Live MaxDD {dd_txt} | -{abs(G1_GATE2_DD_CAP_PCT):.1f}% Paper Hard Cap ({G1_MAX_DD_PCT:.2f}% Historical OOS Worst DD) | " + ("Within cap" if dd >= G1_GATE2_DD_CAP_PCT else "Cap breached") + " |")
+    L.append("| Pace & Patience | " + f"Live {n_closed} trades ({tpw_txt}); SGOV {sgov_txt} of NLV | ~1.1 trades/wk and 61.4% avg T-Bill cash | " + ("Waiting" if n_closed == 0 else "Active") + " |")
+    L.append("| Fill Slippage | " + f"Live Avg {slip_txt} ({pz.get('fills_recorded', 0)} fills) | {G1_SLIPPAGE_CAP_BPS:.1f} bps (0.15%) cost budget | " + ("No fills yet" if slip is None else ("Within budget" if slip <= G1_SLIPPAGE_CAP_BPS else "Over budget")) + " |")
     L.append("")
     return L
 

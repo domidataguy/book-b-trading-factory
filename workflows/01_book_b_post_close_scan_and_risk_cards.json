@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-26T10:11:14.500Z",
-  "createdAt": "2026-12-24T05:42:48.412Z",
+  "updatedAt": "2026-12-26 17:12:04.447",
+  "createdAt": "2026-12-24 05:42:48.412",
   "id": "AowKBNhoREVQWSjE",
   "name": "Book B Gate 2 — Post-Close Scan & Tiered Risk Cards",
   "description": null,
@@ -677,7 +677,7 @@
         "binaryData": true,
         "binaryPropertyName": "data",
         "additionalFields": {
-          "caption": "={{ $json.html_caption }}",
+          "caption": "={{ String($json.html_caption || '').slice(0, 1020) }}",
           "parse_mode": "HTML",
           "appendAttribution": false
         }
@@ -713,6 +713,100 @@
         "telegramApi": {
           "id": "REPLACE_CREDENTIAL_ID",
           "name": "telegramApi"
+        }
+      }
+    },
+    {
+      "id": "8f074adc-d60f-4418-b067-0068f9e700b3",
+      "name": "Log VM: daily_scan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        740,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const exitCode = json.code ?? 0;\n  const scan = parseStdoutJson(json);\n  if (!scan) {\n    return { json: {\n      timestamp_hkt: ts, source: \"VM\", event_type: \"error\",\n      summary: \"Daily post-close scan failed to return valid JSON\",\n      details: \"script=gate2_daily_scan.py | exit=\" + exitCode\n    }};\n  }\n  const asOf = clean(scan.as_of || scan.as_of_date || \"unknown\", 20);\n  const regime = clean(scan.regime || scan.market_regime || \"unknown\", 30);\n  const nlv = scan.nlv != null ? Number(scan.nlv).toFixed(2) : \"n/a\";\n  const sigs = Array.isArray(scan.staged_signals) ? scan.staged_signals.length : (Array.isArray(scan.signals) ? scan.signals.length : 0);\n  const skipped = Boolean(scan.skipped || scan.holiday || scan.is_holiday);\n  const summary = skipped\n    ? \"Daily scan skipped (holiday or non-trading day) for \" + asOf\n    : \"Daily scan completed for \" + asOf + \" (regime \" + regime + \", \" + sigs + \" signal(s))\";\n  const details = \"script=gate2_daily_scan.py | as_of=\" + asOf + \" | regime=\" + regime + \" | nlv=\" + nlv + \" | signals=\" + sigs + \" | exit=\" + exitCode;\n  return { json: { timestamp_hkt: ts, source: \"VM\", event_type: \"daily_scan\", summary, details } };\n});\n"
+      }
+    },
+    {
+      "id": "f4676cdd-85c3-4d28-bf65-f5757537d18a",
+      "name": "Log VM: readiness_check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2680,
+        860
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const exitCode = json.code ?? 0;\n  const res = parseStdoutJson(json);\n  const sc = res?.scorecard || {};\n  if (!res) {\n    return { json: {\n      timestamp_hkt: ts, source: \"VM\", event_type: \"error\",\n      summary: \"Gate-3 readiness audit failed to return valid JSON\",\n      details: \"script=gate3_readiness_service.py | exit=\" + exitCode\n    }};\n  }\n  const asOf = clean(sc.as_of_date || res.as_of_date || \"unknown\", 20);\n  const pct = sc.readiness_pct != null ? Number(sc.readiness_pct).toFixed(1) : \"n/a\";\n  const passed = sc.gates_passed ?? \"n/a\";\n  const total = sc.total_gates ?? \"n/a\";\n  const days = sc.trading_days_completed ?? sc.days_completed ?? \"n/a\";\n  const summary = \"Gate-3 readiness check completed for \" + asOf + \" (\" + pct + \"% ready, \" + passed + \"/\" + total + \" gates)\";\n  const details = \"script=gate3_readiness_service.py | as_of=\" + asOf + \" | readiness_pct=\" + pct + \" | gates=\" + passed + \"/\" + total + \" | days=\" + days + \" | exit=\" + exitCode;\n  return { json: { timestamp_hkt: ts, source: \"VM\", event_type: \"readiness_check\", summary, details } };\n});\n"
+      }
+    },
+    {
+      "id": "c6266830-3966-408d-99af-9f82e4d9b1cf",
+      "name": "Log VM: morning card_render",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2880,
+        700
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const exitCode = json.code ?? 0;\n  const res = parseStdoutJson(json);\n  const ok = Boolean(res && res.ok);\n  const meta = res?.meta || {};\n  const w = meta.width ?? \"n/a\";\n  const h = meta.height ?? \"n/a\";\n  const pngPath = clean(meta.png_path || \"n/a\", 120);\n  const summary = ok\n    ? \"Rendered morning dashboard PNG (\" + w + \"x\" + h + \")\"\n    : \"Failed to render morning dashboard PNG\";\n  const details = \"script=render_telegram_cards.py | mode=morning_dashboard | ok=\" + ok + \" | size=\" + w + \"x\" + h + \" | png_path=\" + pngPath + \" | exit=\" + exitCode;\n  return { json: { timestamp_hkt: ts, source: \"VM\", event_type: ok ? \"card_render\" : \"error\", summary, details } };\n});\n"
+      }
+    },
+    {
+      "id": "cc8e6656-3812-468a-bffb-4dac9d86465e",
+      "name": "Log TG: morning_dashboard send",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        3640,
+        440
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function nowHkt() {\n  const parts = new Intl.DateTimeFormat(\"en-GB\", {\n    timeZone: \"Asia/Hong_Kong\",\n    year: \"numeric\", month: \"2-digit\", day: \"2-digit\",\n    hour: \"2-digit\", minute: \"2-digit\", hourCycle: \"h23\"\n  }).formatToParts(new Date());\n  const m = Object.fromEntries(parts.map(p => [p.type, p.value]));\n  const hh = m.hour === \"24\" ? \"00\" : m.hour;\n  return m.year + \"-\" + m.month + \"-\" + m.day + \" \" + hh + \":\" + m.minute + \" HKT\";\n}\nfunction clean(v, maxLen = 300) {\n  return String(v ?? \"\").replace(/[\\r\\n\\t]+/g, \" \").replace(/\\s+/g, \" \").trim().slice(0, maxLen);\n}\nfunction parseStdoutJson(j) {\n  const raw = String(j?.stdout || \"\").trim();\n  const s = raw.indexOf(\"{\");\n  if (s < 0) return null;\n  try { return JSON.parse(raw.slice(s)); } catch { return null; }\n}\nfunction tgMsgId(j) {\n  return String(j?.result?.message_id ?? j?.message_id ?? \"n/a\");\n}\n\nconst ts = nowHkt();\nreturn $input.all().map(({ json }) => {\n  const msgId = tgMsgId(json);\n  const isPhoto = Boolean(json?.result?.photo || json?.photo);\n  const fmt = isPhoto ? \"sendPhoto\" : \"sendMessage\";\n  const summary = \"Sent morning dashboard (\" + (isPhoto ? \"photo\" : \"HTML fallback\") + \") to @YOUR_TELEGRAM_BOT_USERNAME\";\n  const details = \"mode=morning_dashboard | format=\" + fmt + \" | message_id=\" + msgId;\n  return { json: { timestamp_hkt: ts, source: \"Telegram\", event_type: \"telegram_send\", summary, details } };\n});\n"
+      }
+    },
+    {
+      "id": "35f017ae-c10e-4dac-938c-1ca2c0733576",
+      "name": "Append vm_telegram_log",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        4100,
+        920
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/REPLACE_WITH_GOOGLE_SHEET_ID/values/vm_telegram_log!A:E:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: [[ $json.timestamp_hkt, $json.source, $json.event_type, $json.summary, $json.details ]] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_CREDENTIAL_ID",
+          "name": "googleSheetsOAuth2Api"
         }
       }
     }
@@ -767,6 +861,11 @@
         [
           {
             "node": "Read Current account_state!A2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log VM: daily_scan",
             "type": "main",
             "index": 0
           }
@@ -958,6 +1057,11 @@
             "node": "Gate 3: Parse Scorecard & Build Ollama Prompt",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log VM: readiness_check",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1002,6 +1106,11 @@
             "node": "Morning Card: Prepare Binary & Caption",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log VM: morning card_render",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1042,6 +1151,11 @@
             "node": "Gate 3: Log Audit to grok_activity_log",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Log TG: morning_dashboard send",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1051,6 +1165,55 @@
         [
           {
             "node": "Gate 3: Log Audit to grok_activity_log",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log TG: morning_dashboard send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log VM: daily_scan": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log VM: readiness_check": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log VM: morning card_render": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log TG: morning_dashboard send": {
+      "main": [
+        [
+          {
+            "node": "Append vm_telegram_log",
             "type": "main",
             "index": 0
           }
@@ -1082,33 +1245,9 @@
     }
   },
   "meta": null,
-  "nodeGroups": [],
   "pinData": null,
-  "activeVersionId": "9edc2638-c14b-4f0c-a04c-f7e823050f0d",
-  "versionCounter": 8,
+  "activeVersionId": null,
   "triggerCount": 2,
-  "sourceWorkflowId": null,
-  "tags": [],
-  "shared": [
-    {
-      "updatedAt": "2026-12-24T05:42:48.416Z",
-      "createdAt": "2026-12-24T05:42:48.416Z",
-      "role": "workflow:owner",
-      "workflowId": "AowKBNhoREVQWSjE",
-      "projectId": "Y6dvuQ4nzKWg3ve8",
-      "project": {
-        "updatedAt": "2026-11-11T08:52:00.756Z",
-        "createdAt": "2026-10-25T08:15:55.427Z",
-        "id": "Y6dvuQ4nzKWg3ve8",
-        "name": "Dominic Yu <dominic.cl.yu@gmail.com>",
-        "type": "personal",
-        "icon": null,
-        "description": null,
-        "customTelemetryTags": [],
-        "creatorId": "46b37ab2-65ff-46bb-aa28-a54d8ee86a74"
-      }
-    }
-  ],
   "versionMetadata": {
     "name": null,
     "description": null

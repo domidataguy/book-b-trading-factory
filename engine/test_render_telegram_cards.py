@@ -42,24 +42,36 @@ STATE = {
     "fill_slippages_bps": [],
     "ops_error_count": 0,
 }
-_TOP12_PATH = HERE / "state" / "top12_state.json"
-TOP12 = (
-    json.loads(_TOP12_PATH.read_text(encoding="utf-8"))
-    if _TOP12_PATH.exists()
-    else {
-        "as_of_date": "2026-12-24",
+def _load_top12():
+    path = HERE / "state" / "top12_state.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    leaders = []
+    rows = [
+        (1, "MOD", 0.98125, 252.915),
+        (2, "RBLX", 0.965625, 77.645),
+        (3, "APP", 0.949479, 505.97),
+        (4, "PANW", 0.944271, 500.855),
+        (5, "SHOP", 0.913021, 180.13),
+        (6, "ZS", 0.900000, 289.69),
+    ]
+    for rank, ticker, score, close in rows:
+        leaders.append({
+            "rank": rank, "ticker": ticker, "comp_score": score,
+            "close_at_rebal": close, "close_as_of": close,
+        })
+    return {
         "rebalance_date": "2026-12-24",
-        "tickers": ["MOD", "APP", "SHOP", "NVDA", "LLY", "GE"],
-        "leaders": [
-            {"rank": 1, "ticker": "MOD", "comp_score": 0.98125, "close_as_of": 252.92, "sector_bucket": "Power & Grid Infrastructure"},
-            {"rank": 2, "ticker": "APP", "comp_score": 0.949479, "close_as_of": 505.97, "sector_bucket": "Enterprise AI & Cloud Software"},
-            {"rank": 3, "ticker": "SHOP", "comp_score": 0.913021, "close_as_of": 176.01, "sector_bucket": "Consumer Internet & E-Commerce"},
-            {"rank": 4, "ticker": "NVDA", "comp_score": 0.895000, "close_as_of": 142.50, "sector_bucket": "Custom AI Silicon & Networking"},
-            {"rank": 5, "ticker": "LLY", "comp_score": 0.871000, "close_as_of": 798.40, "sector_bucket": "Biopharma, MedTech & Diagnostics"},
-            {"rank": 6, "ticker": "GE", "comp_score": 0.854000, "close_as_of": 186.20, "sector_bucket": "Aerospace, Defense & Autonomous"},
-        ],
+        "as_of_date": "2026-12-24",
+        "is_rebalance_day": True,
+        "tickers": [r[1] for r in rows],
+        "leaders": leaders,
     }
-)
+
+
+TOP12 = _load_top12()
+
+SAMPLE_OHLCV_CLOSES = [100 + (i % 7) * 0.8 + i * 0.3 for i in range(80)]
 
 GREEN = {"ticker": "MOD", "qty": 10, "ref_close": 252.92, "stop_px": 238.00, "risk_tier": "GREEN",
          "comp_score": 0.98125, "slot_tier": "BASE_1_4", "target_us_open_date": "2026-12-29"}
@@ -387,8 +399,14 @@ def test_renderer_source_has_no_display_cjk():
     assert leftovers == [], leftovers
 
 
-# ---------------------------------------------------------------- parity add-on
+# ---------------------------------------------------------------- plain-English backtest comparison
 import math
+
+JARGON = re.compile(r"Z-score|Z-Score|Z =|\|Z\|", re.IGNORECASE)
+
+
+def _assert_no_jargon(text):
+    assert not JARGON.search(text), text
 
 
 def test_status_dashboard_live_shape(tmp_path):
@@ -402,8 +420,9 @@ def test_status_dashboard_live_shape(tmp_path):
     cap = out["html_caption"]
     assert_caption_ok(cap)
     assert "Book B Live Status Dashboard" in cap
-    assert "Return pace vs Gate-1" in cap and "Tracking Z-Score" in cap
+    assert "Return Pace:" in cap and "ON PACE" in cap
     assert "parity" in out
+    _assert_no_jargon(cap)
 
 
 def test_status_dashboard_default_path():
@@ -412,39 +431,40 @@ def test_status_dashboard_default_path():
     assert out["png_path"] == "/tmp/bookb_status.png"
     check_png(out["png_path"])
     assert_caption_ok(out["html_caption"])
+    _assert_no_jargon(out["html_caption"])
 
 
-def test_parity_math_exact_z():
+def test_parity_return_pace_status_logic():
     days = 2
     live = ((31945.07 / 31931.75) - 1.0) * 100.0
     exp = ((1.0 + 0.000552) ** days - 1.0) * 100.0
-    z = (live - exp) / (0.938 * math.sqrt(days))
+    band = 0.94 * math.sqrt(days)
     pz = rtc.compute_parity(
         days=days, nlv_current=31945.07, baseline_nlv=31931.75,
         live_max_dd_pct=0.0, mean_slippage_bps=None, fills_recorded=0,
         equity_mv=0.0, nlv_for_invested=31945.07, closed_trades=[],
+        sgov_mv=22282.14, nlv_for_sgov=31945.07,
     )
     assert pz["days"] == 2
     assert pz["live_cum_pct"] == pytest.approx(live, abs=1e-4)
     assert pz["exp_g1_cum_pct"] == pytest.approx(exp, abs=1e-4)
-    assert pz["z_score"] == pytest.approx(z, abs=1e-4)
-    assert pz["pace_status"] == "On Pace (|Z| <= 1.0)"
-    assert pz["live_max_dd_pct"] == 0.0
-    assert pz["mean_slippage_bps"] is None
-    assert pz["equity_invested_pct"] == 0.0
-    assert pz["profit_factor"] is None and pz["win_rate_pct"] is None
+    assert pz["normal_band_pct"] == pytest.approx(band, abs=1e-4)
+    assert exp - band <= live <= exp + band
+    assert pz["pace_status"] == "ON PACE"
+    assert pz["live_net_usd"] == pytest.approx(31945.07 - 31931.75, abs=0.01)
+    assert pz["sgov_cash_pct"] == pytest.approx(22282.14 / 31945.07 * 100.0, abs=0.01)
+    assert "z_score" not in pz
     b = pz["gate1_baseline"]
     assert b["cagr_pct"] == 14.91
     assert b["daily_drift_pct"] == 0.0552
-    assert b["daily_sigma_pct"] == 0.938
     assert b["max_dd_pct"] == -16.45
     assert b["slippage_cap_bps"] == 15.0
-    assert b["avg_invested_pct"] == 38.57
     assert b["profit_factor"] == 1.61
     assert b["win_rate_pct"] == 48.75
+    assert b["avg_tbill_cash_pct"] == 61.4
 
 
-def test_parity_days_zero_guard():
+def test_parity_days_zero_is_quiet():
     pz = rtc.compute_parity(
         days=0, nlv_current=31931.75, baseline_nlv=31931.75,
         live_max_dd_pct=0.0, mean_slippage_bps=None, fills_recorded=0,
@@ -452,8 +472,22 @@ def test_parity_days_zero_guard():
     )
     assert pz["days"] == 0
     assert pz["exp_g1_cum_pct"] == 0.0
-    assert pz["z_score"] is None
-    assert pz["pace_status"] in ("Early Sample", "n/a")
+    assert pz["pace_status"] == "QUIET"
+
+
+def test_parity_ahead_and_quiet_outside_band():
+    ahead = rtc.compute_parity(
+        days=1, nlv_current=31931.75 * 1.05, baseline_nlv=31931.75,
+        live_max_dd_pct=0.0, mean_slippage_bps=None, fills_recorded=0,
+        equity_mv=0.0, nlv_for_invested=31931.75, closed_trades=[],
+    )
+    assert ahead["pace_status"] == "AHEAD"
+    quiet = rtc.compute_parity(
+        days=1, nlv_current=31931.75 * 0.95, baseline_nlv=31931.75,
+        live_max_dd_pct=-1.0, mean_slippage_bps=None, fills_recorded=0,
+        equity_mv=0.0, nlv_for_invested=31931.75, closed_trades=[],
+    )
+    assert quiet["pace_status"] == "QUIET"
 
 
 def test_parity_invested_slippage_pf_win_and_dd():
@@ -468,6 +502,7 @@ def test_parity_invested_slippage_pf_win_and_dd():
         live_max_dd_pct=-3.25, mean_slippage_bps=6.5, fills_recorded=3,
         equity_mv=eq_mv, nlv_for_invested=31945.07,
         closed_trades=closed, profit_factor=3.0,
+        sgov_mv=17263.64, nlv_for_sgov=31945.07,
     )
     assert pz["equity_invested_pct"] == pytest.approx(eq_mv / 31945.07 * 100.0, abs=0.01)
     assert pz["mean_slippage_bps"] == pytest.approx(6.5)
@@ -476,41 +511,29 @@ def test_parity_invested_slippage_pf_win_and_dd():
     assert pz["profit_factor"] == 3.0
     assert pz["win_rate_pct"] == pytest.approx(50.0)
     assert pz["live_max_dd_pct"] == pytest.approx(-3.25)
-    live = ((32200.0 / 31931.75) - 1.0) * 100.0
-    exp = ((1.0 + 0.000552) ** 4 - 1.0) * 100.0
-    assert pz["z_score"] == pytest.approx((live - exp) / (0.938 * math.sqrt(4)), abs=1e-4)
+    assert pz["sgov_cash_pct"] == pytest.approx(17263.64 / 31945.07 * 100.0, abs=0.01)
 
 
-def test_parity_watch_and_drift_tags():
-    watch = rtc.compute_parity(
-        days=1, nlv_current=31931.75 * (1 + 0.012), baseline_nlv=31931.75,
-        live_max_dd_pct=0.0, mean_slippage_bps=None, fills_recorded=0,
-        equity_mv=0.0, nlv_for_invested=31931.75, closed_trades=[],
-    )
-    assert 1.0 < abs(watch["z_score"]) <= 2.0
-    assert watch["pace_status"].startswith("Watch")
-    drift = rtc.compute_parity(
-        days=1, nlv_current=31931.75 * (1 + 0.05), baseline_nlv=31931.75,
-        live_max_dd_pct=0.0, mean_slippage_bps=None, fills_recorded=0,
-        equity_mv=0.0, nlv_for_invested=31931.75, closed_trades=[],
-    )
-    assert abs(drift["z_score"]) > 2.0
-    assert drift["pace_status"].startswith("Drift Alert")
-
-
-def test_morning_parity_panel_labels(monkeypatch, tmp_path):
+def test_plain_english_panel_labels_and_no_jargon(monkeypatch, tmp_path):
     drawn = _capture_labels(monkeypatch)
     payload = {"account": ACCOUNT_FLAT, "readiness_state": STATE, "top12_state": TOP12}
     d = rtc.build_morning(payload, False)
     rtc.render_morning(d, tmp_path / "mpar.png")
     rtc.render_morning(d, tmp_path / "spar.png", status=True)
-    out = {"html_caption": rtc.caption_morning(d)}
     joined = " | ".join(drawn)
-    for label in ("Live Paper vs. Gate-1 OOS Parity", "Return Pace & Z-Score", "Max Drawdown",
-                  "Fill Slippage", "Equity Invested (ex-SGOV)", "Profit Factor & Win Rate"):
+    for label in (
+        "LIVE PAPER vs. GATE-1 BACKTEST (2022–2026 OOS, Graph V1.2, 281 Trades)",
+        "Return Pace", "Win & Payoff", "Drawdown Safety",
+        "Pace & Patience", "Fill Slippage", "ON PACE",
+    ):
         assert label in joined, label
-    assert_caption_ok(out["html_caption"])
-    assert "Return pace vs Gate-1" in out["html_caption"]
+    _assert_no_jargon(joined)
+    for status in (False, True):
+        cap = rtc.caption_morning(d, status=status)
+        assert_caption_ok(cap)
+        assert "Return Pace:" in cap
+        assert "ON PACE" in cap
+        _assert_no_jargon(cap)
 
 
 COACH_ACTIONS = [
@@ -554,30 +577,37 @@ def test_coach_action_en_rendered_and_caption_safe(monkeypatch, tmp_path, raw, b
     assert_caption_ok(cap)
     assert raw not in cap
     assert "RECOMMEND" not in cap and "REVIEW CAREFULLY" not in cap
+    _assert_no_jargon(cap)
 
 
 def test_export_homework_parity_block(tmp_path):
     import export_homework_snapshot as ehs
     out_json = tmp_path / "snap.json"
     out_md = tmp_path / "sum.md"
-    rc = ehs.main(["--skip-broker", "--out-json", str(out_json), "--out-md", str(out_md)])
+    args = ["--skip-broker", "--out-json", str(out_json), "--out-md", str(out_md)]
+    state_dir = HERE / "state"
+    if not (state_dir / "gate2_readiness_state.json").exists():
+        rs = tmp_path / "gate2_readiness_state.json"
+        rs.write_text(json.dumps(STATE), encoding="utf-8")
+        t12 = tmp_path / "top12_state.json"
+        t12.write_text(json.dumps(TOP12), encoding="utf-8")
+        args += ["--readiness-state", str(rs), "--top12-state", str(t12)]
+    rc = ehs.main(args)
     assert rc == 0
     snap = json.loads(out_json.read_text(encoding="utf-8"))
     pz = snap["live_vs_gate1_parity"]
     days = pz["days"]
-    if days > 0:
-        live = pz["live_cum_pct"]
-        exp = ((1.0 + 0.000552) ** days - 1.0) * 100.0
-        assert pz["exp_g1_cum_pct"] == pytest.approx(exp, abs=1e-4)
-        assert pz["z_score"] == pytest.approx((live - exp) / (0.938 * math.sqrt(days)), abs=1e-3)
-    else:
-        assert pz["z_score"] is None
+    exp = ((1.0 + 0.000552) ** days - 1.0) * 100.0 if days > 0 else 0.0
+    assert pz["exp_g1_cum_pct"] == pytest.approx(exp, abs=1e-4)
+    assert pz["pace_status"] in ("ON PACE", "AHEAD", "QUIET")
+    assert "z_score" not in pz
     assert pz["gate1_baseline"]["cagr_pct"] == 14.91
     assert pz["gate1_baseline"]["win_rate_pct"] == 48.75
     md = out_md.read_text(encoding="utf-8")
-    assert "## Live Paper vs. Gate-1 Backtest Parity (OOS Graph V1.2)" in md
-    for row in ("Return Pace & Tracking Z-Score", "Max Drawdown", "Realized Slippage",
-                "Equity Invested % (ex-SGOV)", "Profit Factor & Win Rate"):
+    assert "## LIVE PAPER vs. GATE-1 BACKTEST (2022–2026 OOS, Graph V1.2, 281 Trades)" in md
+    for row in ("Return Pace", "Win & Payoff", "Drawdown Safety",
+                "Pace & Patience", "Fill Slippage"):
         assert row in md
-    assert "+14.91%" in md and "38.57%" in md and "1.61x / 48.8%" in md
+    assert "+14.91%/yr" in md and "61.4%" in md and "1.61x" in md and "48.8%" in md
     assert not CJK.search(md)
+    _assert_no_jargon(md)

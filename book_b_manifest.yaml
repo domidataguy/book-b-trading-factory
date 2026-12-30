@@ -41,10 +41,12 @@ architecture:
     - "engine/gate3_readiness_service.py"
     - "engine/render_telegram_cards.py"
     - "engine/export_homework_snapshot.py"
+    - "engine/vm_health_probe.py"
   n8n_workflows:
     - "workflows/01_book_b_post_close_scan_and_risk_cards.json (America/New_York)"
     - "workflows/02_book_b_telegram_approval_and_drift_audit.json (America/New_York)"
     - "workflows/03_book_b_hkt_lunchtime_and_homework_snapshot.json (Asia/Hong_Kong)"
+    - "workflows/04_book_b_4x_daily_sheet_health_telemetry.json (Asia/Hong_Kong)"
 
 gate3_real_money_promotion_gates:
   G3_1_min_trading_days: 63
